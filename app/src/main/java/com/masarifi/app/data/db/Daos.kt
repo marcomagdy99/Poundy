@@ -223,6 +223,9 @@ interface IgnoredMessageDao {
     @Query("SELECT COUNT(*) FROM ignored_messages WHERE status = 'new' AND timestamp >= :since")
     fun observeNewCountSince(since: Long): Flow<Int>
 
+    @Query("SELECT * FROM ignored_messages ORDER BY timestamp DESC")
+    suspend fun getAll(): List<IgnoredMessageEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(msg: IgnoredMessageEntity): Long
 

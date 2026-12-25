@@ -9,6 +9,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.masarifi.app.data.model.EgyptianPresets
 import com.masarifi.app.data.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.dataStore by preferencesDataStore(name = "masarifi_prefs")
@@ -105,4 +106,78 @@ class AppPrefs(private val context: Context) {
     suspend fun setNotesJson(json: String) { context.dataStore.edit { it[notesJsonKey] = json } }
     suspend fun setGoalsJson(json: String) { context.dataStore.edit { it[goalsJsonKey] = json } }
     suspend fun setStoreTabsJson(json: String) { context.dataStore.edit { it[storeTabsJsonKey] = json } }
+
+    /** All user settings a backup carries, read in one DataStore snapshot. */
+    suspend fun backupSnapshot(): BackupPrefs {
+        val prefs = context.dataStore.data.first()
+        return BackupPrefs(
+            themeMode = prefs[themeKey] ?: ThemeMode.SYSTEM.name,
+            autoCaptureEnabled = prefs[autoCaptureKey] ?: true,
+            smsTrackingEnabled = prefs[smsEnabledKey] ?: true,
+            notifTrackingEnabled = prefs[notifEnabledKey] ?: true,
+            allowedNotifApps = prefs[allowedAppsKey]
+                ?: "com.egyptianbanks.instapay,app.telda.android,com.klivvr.app,com.nexta.app,com.fawry.myfawry",
+            atmToCashWallet = prefs[atmToCashKey] ?: false,
+            privacyMode = prefs[privacyModeKey] ?: false,
+            flipToHide = prefs[flipToHideKey] ?: false,
+            monthStartDay = (prefs[monthStartDayKey] ?: 1).coerceIn(1, 28),
+            askSaveMerchantRule = prefs[askMerchantRuleKey] ?: true,
+            dailyReminders = prefs[dailyRemindersKey] ?: false,
+            ccDueReminders = prefs[ccRemindersKey] ?: true,
+            roastEnabled = prefs[roastEnabledKey] ?: false,
+            filterChips = prefs[filterChipsKey] ?: EgyptianPresets.defaultFilterChips,
+            userName = prefs[userNameKey] ?: "",
+            userEmail = prefs[userEmailKey] ?: "",
+            defaultAccountId = prefs[defaultAccountIdKey] ?: -1L,
+            onboardingDone = prefs[onboardingDoneKey] ?: false,
+            paidCommitments = prefs[paidCommitmentsKey] ?: "",
+            pausedCommitments = prefs[pausedCommitmentsKey] ?: "",
+            autoInstapayFee = prefs[autoInstapayFeeKey] ?: false,
+            appLanguage = prefs[appLanguageKey] ?: "en",
+            lastSmsIngestAt = prefs[lastSmsIngestKey] ?: 0L,
+            lastNotifIngestAt = prefs[lastNotifIngestKey] ?: 0L,
+            notesJson = prefs[notesJsonKey] ?: "",
+            goalsJson = prefs[goalsJsonKey] ?: "",
+            storeTabsJson = prefs[storeTabsJsonKey] ?: ""
+        )
+    }
+
+    /**
+     * Applies backed-up settings in a single DataStore edit. Null fields are left
+     * untouched, so an older backup never resets settings it did not carry. The
+     * biometric lock setting is not part of a backup and is never changed here.
+     */
+    suspend fun restoreBackupPrefs(backup: BackupPrefs) {
+        context.dataStore.edit { prefs ->
+            backup.themeMode?.let { name ->
+                runCatching { ThemeMode.valueOf(name) }.getOrNull()?.let { prefs[themeKey] = it.name }
+            }
+            backup.autoCaptureEnabled?.let { prefs[autoCaptureKey] = it }
+            backup.smsTrackingEnabled?.let { prefs[smsEnabledKey] = it }
+            backup.notifTrackingEnabled?.let { prefs[notifEnabledKey] = it }
+            backup.allowedNotifApps?.let { prefs[allowedAppsKey] = it }
+            backup.atmToCashWallet?.let { prefs[atmToCashKey] = it }
+            backup.privacyMode?.let { prefs[privacyModeKey] = it }
+            backup.flipToHide?.let { prefs[flipToHideKey] = it }
+            backup.monthStartDay?.let { prefs[monthStartDayKey] = it.coerceIn(1, 28) }
+            backup.askSaveMerchantRule?.let { prefs[askMerchantRuleKey] = it }
+            backup.dailyReminders?.let { prefs[dailyRemindersKey] = it }
+            backup.ccDueReminders?.let { prefs[ccRemindersKey] = it }
+            backup.roastEnabled?.let { prefs[roastEnabledKey] = it }
+            backup.filterChips?.let { prefs[filterChipsKey] = it }
+            backup.userName?.let { prefs[userNameKey] = it }
+            backup.userEmail?.let { prefs[userEmailKey] = it }
+            backup.defaultAccountId?.let { prefs[defaultAccountIdKey] = it }
+            backup.onboardingDone?.let { prefs[onboardingDoneKey] = it }
+            backup.paidCommitments?.let { prefs[paidCommitmentsKey] = it }
+            backup.pausedCommitments?.let { prefs[pausedCommitmentsKey] = it }
+            backup.autoInstapayFee?.let { prefs[autoInstapayFeeKey] = it }
+            backup.appLanguage?.let { prefs[appLanguageKey] = it }
+            backup.lastSmsIngestAt?.let { prefs[lastSmsIngestKey] = it }
+            backup.lastNotifIngestAt?.let { prefs[lastNotifIngestKey] = it }
+            backup.notesJson?.let { prefs[notesJsonKey] = it }
+            backup.goalsJson?.let { prefs[goalsJsonKey] = it }
+            backup.storeTabsJson?.let { prefs[storeTabsJsonKey] = it }
+        }
+    }
 }

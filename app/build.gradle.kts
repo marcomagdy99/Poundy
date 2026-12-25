@@ -72,5 +72,7 @@ dependencies {
     implementation(libs.mlkit.text.recognition)
 
     testImplementation(libs.junit)
+    // Real org.json on the JVM so backup codec unit tests run the same JSON code as the app.
+    testImplementation(libs.org.json)
     debugImplementation(libs.androidx.ui.tooling)
 }

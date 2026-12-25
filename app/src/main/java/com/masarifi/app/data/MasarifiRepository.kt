@@ -563,189 +563,26 @@ class MasarifiRepository(
         }
     }
 
-    suspend fun buildJsonBackup(): String {
-        val root = JSONObject()
-        // Magic header: restoreFromJson refuses any file that does not carry it, so a foreign JSON
-        // file (a household sync export, a CSV renamed to .json) can never clear the database.
-        root.put("app", BACKUP_APP_TAG)
-        root.put("schema", BACKUP_SCHEMA_VERSION)
-        val accArr = JSONArray()
-        db.accountDao().getAll().forEach { a ->
-            accArr.put(JSONObject().apply {
-                put("oldId", a.id)
-                put("name", a.name); put("bankKey", a.bankKey); put("type", a.type.name)
-                put("balance", a.balance); put("creditLimit", a.creditLimit)
-                put("last4", a.last4); put("senderAliases", a.senderAliases); put("colorHex", a.colorHex)
-                put("excludeFromTotal", a.excludeFromTotal)
-            })
-        }
-        val txArr = JSONArray()
-        db.transactionDao().getAll().forEach { t ->
-            txArr.put(JSONObject().apply {
-                put("accountId", t.accountId)
-                if (t.toAccountId != null) put("toAccountId", t.toAccountId)
-                put("type", t.type.name); put("amount", t.amount)
-                put("category", t.category); put("merchant", t.merchant); put("note", t.note)
-                put("source", t.source.name); put("timestamp", t.timestamp)
-                put("photoUri", t.photoUri); put("tripTag", t.tripTag)
-            })
-        }
-        val commArr = JSONArray()
-        db.commitmentDao().getAll().forEach { c ->
-            commArr.put(JSONObject().apply {
-                put("kind", c.kind.name); put("title", c.title); put("provider", c.provider)
-                put("amount", c.amount); put("dueDay", c.dueDay); put("totalMonths", c.totalMonths)
-                put("paidMonths", c.paidMonths)
-                put("gam3eyaTurn", c.gam3eyaTurn); put("gam3eyaCollected", c.gam3eyaCollected)
-                put("billingCycle", c.billingCycle); put("whoAdds", c.whoAdds)
-                put("remindDaysBefore", c.remindDaysBefore); put("note", c.note)
-                put("currency", c.currency); put("exchangeRate", c.exchangeRate); put("colorHex", c.colorHex)
-            })
-        }
-        val budgetsArr = JSONArray()
-        db.categoryBudgetDao().getAll().forEach { b ->
-            budgetsArr.put(JSONObject().apply {
-                put("category", b.category); put("monthlyLimit", b.monthlyLimit)
-            })
-        }
-        val debtsArr = JSONArray()
-        db.debtDao().getAll().forEach { d ->
-            debtsArr.put(JSONObject().apply {
-                put("personName", d.personName); put("amount", d.amount)
-                put("isOwedToMe", d.isOwedToMe); put("note", d.note)
-                put("settled", d.settled); put("timestamp", d.timestamp)
-            })
-        }
-        val merchantArr = JSONArray()
-        db.merchantRuleDao().getAll().forEach { m ->
-            merchantArr.put(JSONObject().apply {
-                put("merchantPattern", m.merchantPattern); put("category", m.category)
-            })
-        }
-        val ignoredArr = JSONArray()
-        db.ignoredEntryDao().getAll().forEach { ig ->
-            ignoredArr.put(JSONObject().apply {
-                put("value", ig.value); put("isTextPhrase", ig.isTextPhrase)
-            })
-        }
-        root.put("accounts", accArr)
-        root.put("transactions", txArr)
-        root.put("commitments", commArr)
-        root.put("budgets", budgetsArr)
-        root.put("debts", debtsArr)
-        root.put("merchantRules", merchantArr)
-        root.put("ignoredEntries", ignoredArr)
-        root.put("notesJson", prefs.notesJson.first())
-        root.put("goalsJson", prefs.goalsJson.first())
-        root.put("storeTabsJson", prefs.storeTabsJson.first())
-        root.put("userEmail", prefs.userEmail.first())
-        return root.toString(2)
-    }
+    suspend fun buildJsonBackup(): String = BackupCodec.encode(
+        BackupData(
+            schemaVersion = BackupCodec.SCHEMA_VERSION,
+            accounts = db.accountDao().getAll(),
+            transactions = db.transactionDao().getAll(),
+            commitments = db.commitmentDao().getAll(),
+            parserRules = db.parserRuleDao().getAll(),
+            merchantRules = db.merchantRuleDao().getAll(),
+            ignoredEntries = db.ignoredEntryDao().getAll(),
+            budgets = db.categoryBudgetDao().getAll(),
+            debts = db.debtDao().getAll(),
+            ignoredMessages = db.ignoredMessageDao().getAll(),
+            prefs = prefs.backupSnapshot()
+        )
+    )
 
     suspend fun restoreFromJson(jsonText: String): Result<String> = runCatching {
-        val root = runCatching { JSONObject(jsonText) }.getOrElse {
-            throw IllegalArgumentException("That file is not a Poundy backup: it is not readable JSON. Nothing was changed.")
-        }
-        // Validation pass before anything is parsed or cleared.
-        requirePoundyBackup(root)
-
-        // Parse all records before clearing anything so a malformed backup cannot wipe existing data.
-        val accArr = root.optJSONArray("accounts") ?: JSONArray()
-        val txArr = root.optJSONArray("transactions") ?: JSONArray()
-        val commArr = root.optJSONArray("commitments") ?: JSONArray()
-        val budgetsArr = root.optJSONArray("budgets") ?: JSONArray()
-        val debtsArr = root.optJSONArray("debts") ?: JSONArray()
-        val merchantArr = root.optJSONArray("merchantRules") ?: JSONArray()
-        val ignoredArr = root.optJSONArray("ignoredEntries") ?: JSONArray()
-
-        val parsedAccounts = List(accArr.length()) { i ->
-            val o = accArr.getJSONObject(i)
-            val oldId = if (o.has("oldId")) o.getLong("oldId") else null
-            oldId to AccountEntity(
-                name = o.optString("name", "Account"),
-                bankKey = o.optString("bankKey", "cash"),
-                type = runCatching { AccountType.valueOf(o.optString("type")) }.getOrDefault(AccountType.CASH),
-                balance = o.optDouble("balance", 0.0),
-                creditLimit = o.optDouble("creditLimit", 0.0),
-                last4 = o.optString("last4", ""),
-                senderAliases = o.optString("senderAliases", ""),
-                colorHex = o.optLong("colorHex", 0xFF0E7490),
-                excludeFromTotal = o.optBoolean("excludeFromTotal", false)
-            )
-        }
-        val parsedTxs = List(txArr.length()) { i ->
-            val o = txArr.getJSONObject(i)
-            Triple(
-                o.optLong("accountId", -1L),
-                if (o.has("toAccountId") && !o.isNull("toAccountId")) o.optLong("toAccountId") else null,
-                TransactionEntity(
-                    accountId = 0L,
-                    type = runCatching { TransactionType.valueOf(o.optString("type")) }.getOrDefault(TransactionType.EXPENSE),
-                    amount = o.optDouble("amount", 0.0),
-                    category = o.optString("category", "Other"),
-                    merchant = o.optString("merchant", "Transaction"),
-                    note = o.optString("note", ""),
-                    source = runCatching { TransactionSource.valueOf(o.optString("source")) }.getOrDefault(TransactionSource.MANUAL),
-                    timestamp = o.optLong("timestamp", System.currentTimeMillis()),
-                    photoUri = o.optString("photoUri", ""),
-                    tripTag = o.optString("tripTag", "")
-                )
-            )
-        }
-        val parsedComms = List(commArr.length()) { i ->
-            val o = commArr.getJSONObject(i)
-            CommitmentEntity(
-                kind = runCatching { com.masarifi.app.data.model.CommitmentKind.valueOf(o.optString("kind")) }
-                    .getOrDefault(com.masarifi.app.data.model.CommitmentKind.SUBSCRIPTION),
-                title = o.optString("title", "Bill"),
-                provider = o.optString("provider", ""),
-                amount = o.optDouble("amount", 0.0),
-                dueDay = o.optInt("dueDay", 1),
-                totalMonths = o.optInt("totalMonths", 0),
-                paidMonths = o.optInt("paidMonths", 0),
-                gam3eyaTurn = o.optInt("gam3eyaTurn", 1),
-                gam3eyaCollected = o.optBoolean("gam3eyaCollected", false),
-                billingCycle = o.optString("billingCycle", "MONTHLY"),
-                whoAdds = o.optString("whoAdds", "SMS"),
-                remindDaysBefore = o.optInt("remindDaysBefore", 1),
-                note = o.optString("note", ""),
-                currency = o.optString("currency", "EGP"),
-                exchangeRate = o.optDouble("exchangeRate", 1.0),
-                colorHex = o.optLong("colorHex", 0xFF0E7490)
-            )
-        }
-        val parsedBudgets = List(budgetsArr.length()) { i ->
-            val o = budgetsArr.getJSONObject(i)
-            CategoryBudgetEntity(
-                category = o.optString("category", "Other"),
-                monthlyLimit = o.optDouble("monthlyLimit", 0.0)
-            )
-        }
-        val parsedDebts = List(debtsArr.length()) { i ->
-            val o = debtsArr.getJSONObject(i)
-            DebtEntity(
-                personName = o.optString("personName", "Person"),
-                amount = o.optDouble("amount", 0.0),
-                isOwedToMe = o.optBoolean("isOwedToMe", true),
-                note = o.optString("note", ""),
-                settled = o.optBoolean("settled", false),
-                timestamp = o.optLong("timestamp", System.currentTimeMillis())
-            )
-        }
-        val parsedMerchants = List(merchantArr.length()) { i ->
-            val o = merchantArr.getJSONObject(i)
-            MerchantRuleEntity(
-                merchantPattern = o.optString("merchantPattern", ""),
-                category = o.optString("category", "Other")
-            )
-        }
-        val parsedIgnored = List(ignoredArr.length()) { i ->
-            val o = ignoredArr.getJSONObject(i)
-            IgnoredEntryEntity(
-                value = o.optString("value", ""),
-                isTextPhrase = o.optBoolean("isTextPhrase", false)
-            )
-        }
+        // Parse and validate every record before clearing anything, so a malformed
+        // or foreign file cannot wipe existing data.
+        val data = BackupCodec.decode(jsonText)
 
         db.withTransaction {
             db.transactionDao().clearAll()
@@ -755,66 +592,57 @@ class MasarifiRepository(
             db.debtDao().clearAll()
             db.merchantRuleDao().clearAll()
             db.ignoredEntryDao().clearAll()
+            // Schema 1 backups have no parser-rule or missed-message sections.
+            // Null means "not in the backup", so current rows stay untouched;
+            // schema 2 always carries both sections, even when empty.
+            if (data.parserRules != null) db.parserRuleDao().clearAll()
+            if (data.ignoredMessages != null) db.ignoredMessageDao().clearAll()
 
-            val idMap = mutableMapOf<Long, Long>()
-            parsedAccounts.forEach { (oldId, acc) ->
-                val newId = db.accountDao().insert(acc)
-                if (oldId != null) idMap[oldId] = newId
+            // Ids are preserved on insert, so account references, linked transfers,
+            // converted-message links and paid/paused commitment keys keep pointing
+            // at the same rows. References to rows the backup does not contain are
+            // dropped or fall back instead of pointing at unrelated new rows.
+            val accountIds = mutableSetOf<Long>()
+            data.accounts.forEach { acc ->
+                val insertedId = db.accountDao().insert(acc)
+                accountIds += if (acc.id > 0L) acc.id else insertedId
             }
-            val fallbackAccId = idMap.values.firstOrNull() ?: db.accountDao().getAll().firstOrNull()?.id ?: 0L
-            parsedTxs.forEach { (oldAcc, oldToAcc, tx) ->
+            val fallbackAccId = accountIds.firstOrNull() ?: 0L
+            val transactionIds = data.transactions.map { it.id }.filter { it > 0L }.toSet()
+            data.transactions.forEach { tx ->
                 db.transactionDao().insert(
                     tx.copy(
-                        accountId = idMap[oldAcc] ?: fallbackAccId,
-                        toAccountId = oldToAcc?.let { idMap[it] }
+                        accountId = if (tx.accountId in accountIds) tx.accountId else fallbackAccId,
+                        toAccountId = tx.toAccountId?.takeIf { it in accountIds },
+                        linkedTransferId = tx.linkedTransferId?.takeIf { it in transactionIds }
                     )
                 )
             }
-            parsedComms.forEach { db.commitmentDao().insert(it) }
-            parsedBudgets.forEach { db.categoryBudgetDao().insert(it) }
-            parsedDebts.forEach { db.debtDao().insert(it) }
-            parsedMerchants.filter { it.merchantPattern.isNotBlank() }.forEach { db.merchantRuleDao().insert(it) }
-            parsedIgnored.filter { it.value.isNotBlank() }.forEach { db.ignoredEntryDao().insert(it) }
+            data.commitments.forEach { c ->
+                db.commitmentDao().insert(
+                    c.copy(linkedAccountId = c.linkedAccountId?.takeIf { it in accountIds })
+                )
+            }
+            data.budgets.forEach { db.categoryBudgetDao().insert(it) }
+            data.debts.forEach { db.debtDao().insert(it) }
+            data.merchantRules.forEach { db.merchantRuleDao().insert(it) }
+            data.ignoredEntries.forEach { db.ignoredEntryDao().insert(it) }
+            data.parserRules?.forEach { db.parserRuleDao().insert(it) }
+            data.ignoredMessages?.forEach { msg ->
+                db.ignoredMessageDao().insert(
+                    msg.copy(convertedTransactionId = msg.convertedTransactionId?.takeIf { it in transactionIds })
+                )
+            }
         }
-        if (root.has("notesJson")) {
-            prefs.setNotesJson(root.optString("notesJson", ""))
-        }
-        if (root.has("goalsJson")) {
-            prefs.setGoalsJson(root.optString("goalsJson", ""))
-        }
-        if (root.has("storeTabsJson")) {
-            prefs.setStoreTabsJson(root.optString("storeTabsJson", ""))
-        }
-        if (root.has("userEmail")) {
-            prefs.setUserEmail(root.optString("userEmail", ""))
-        }
-        seedDefaultsIfNeeded()
+        prefs.restoreBackupPrefs(data.prefs)
+        // Schema 2 restores exactly what was backed up, including an intentionally
+        // trimmed parser-rule set, so defaults are only seeded for old backups or
+        // a backup with no accounts at all.
+        if (data.schemaVersion < 2 || data.accounts.isEmpty()) seedDefaultsIfNeeded()
         MasarifiWidgetUpdater.refresh(context)
-        "Restored ${parsedAccounts.size} accounts, ${parsedTxs.size} transactions, ${parsedComms.size} commitments."
-    }
-
-    /**
-     * Refuses anything that is not a backup written by [buildJsonBackup]. Throws before the database is
-     * touched, so a rejected file changes nothing.
-     */
-    private fun requirePoundyBackup(root: JSONObject) {
-        val app = root.optString("app", "")
-        val schema = root.optInt("schema", 0)
-        if (!app.equals(BACKUP_APP_TAG, ignoreCase = true) || schema < 1) {
-            throw IllegalArgumentException(
-                "That file is not a Poundy backup (missing the Poundy header). Use a file saved from Export & Encrypted Backup. Nothing was changed."
-            )
-        }
-        if (schema > BACKUP_SCHEMA_VERSION) {
-            throw IllegalArgumentException(
-                "That backup was written by a newer version of Poundy (schema $schema, this app reads $BACKUP_SCHEMA_VERSION). Nothing was changed."
-            )
-        }
-        if (root.optJSONArray("accounts") == null) {
-            throw IllegalArgumentException(
-                "That file is not a Poundy backup: it has no accounts section. A household sync file cannot be restored here. Nothing was changed."
-            )
-        }
+        "Restored ${data.accounts.size} accounts, ${data.transactions.size} transactions, " +
+            "${data.commitments.size} commitments, ${(data.parserRules ?: emptyList()).size} parser rules, " +
+            "${(data.ignoredMessages ?: emptyList()).size} missed messages."
     }
 
     suspend fun refreshFxRates(): Result<String> = runCatching {
@@ -907,7 +735,7 @@ class MasarifiRepository(
         // a two-minute range is enough for an SMS and its app notification to land together.
         const val DEDUPE_WINDOW_MS = 2 * 60 * 1000L
         const val TRANSFER_WINDOW_MS = 15 * 60 * 1000L
-        const val BACKUP_APP_TAG = "poundy"
-        const val BACKUP_SCHEMA_VERSION = 1
+        const val BACKUP_APP_TAG = BackupCodec.APP_TAG
+        const val BACKUP_SCHEMA_VERSION = BackupCodec.SCHEMA_VERSION
     }
 }
