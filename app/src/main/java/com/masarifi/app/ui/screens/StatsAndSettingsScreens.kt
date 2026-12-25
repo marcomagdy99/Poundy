@@ -556,12 +556,14 @@ fun SettingsScreen(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     var backupPassword by remember { mutableStateOf("") }
+    var pendingRestoreUri by remember { mutableStateOf<Uri?>(null) }
+    var confirmReset by remember { mutableStateOf(false) }
     val saveBackupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri -> if (uri != null) onSaveBackupFile(uri, backupPassword) }
     val restoreBackupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
-    ) { uri -> if (uri != null) onRestoreBackupFile(uri, backupPassword) }
+    ) { uri -> if (uri != null) pendingRestoreUri = uri }
     var hasSms by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
@@ -828,12 +830,62 @@ fun SettingsScreen(
                             modifier = Modifier.weight(1f)
                         ) { Text("Restore File") }
                     }
-                    TextButton(onClick = onResetAll, modifier = Modifier.fillMaxWidth()) {
+                    TextButton(onClick = { confirmReset = true }, modifier = Modifier.fillMaxWidth()) {
                         Text("Start Fresh - Reset All Data", color = ExpenseRed)
                     }
                 }
             }
         }
+    }
+
+    pendingRestoreUri?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { pendingRestoreUri = null },
+            title = { Text(tr("Restore from backup?", "استعادة من نسخة احتياطية؟", "Aus Backup wiederherstellen?", "Restaurer depuis une sauvegarde ?")) },
+            text = {
+                Text(
+                    tr(
+                        "This replaces every account, transaction, bill, budget and rule in Poundy with the contents of the file. Anything that is not in the backup is lost.",
+                        "سيتم استبدال كل الحسابات والمعاملات والفواتير والميزانيات والقواعد بمحتوى الملف. أي شيء غير موجود في النسخة الاحتياطية سيضيع.",
+                        "Alle Konten, Buchungen, Rechnungen, Budgets und Regeln werden durch den Inhalt der Datei ersetzt. Alles, was nicht im Backup ist, geht verloren.",
+                        "Tous les comptes, transactions, factures, budgets et règles seront remplacés par le contenu du fichier. Tout ce qui n'est pas dans la sauvegarde est perdu."
+                    )
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    pendingRestoreUri = null
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onRestoreBackupFile(uri, backupPassword)
+                }) { Text(tr("Restore", "استعادة", "Wiederherstellen", "Restaurer")) }
+            },
+            dismissButton = { TextButton(onClick = { pendingRestoreUri = null }) { Text(tr("Cancel", "إلغاء", "Abbrechen", "Annuler")) } }
+        )
+    }
+
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text(tr("Start fresh?", "البدء من جديد؟", "Neu anfangen?", "Repartir de zéro ?")) },
+            text = {
+                Text(
+                    tr(
+                        "This deletes every account, transaction, bill, budget, debt and parser rule on this device and starts again with a single Cash account. This cannot be undone.",
+                        "سيتم حذف كل الحسابات والمعاملات والفواتير والميزانيات والديون والقواعد على هذا الجهاز والبدء من جديد بحساب كاش واحد. لا يمكن التراجع عن ذلك.",
+                        "Alle Konten, Buchungen, Rechnungen, Budgets, Schulden und Parser-Regeln auf diesem Gerät werden gelöscht und mit einem einzigen Bargeld-Konto neu begonnen. Das kann nicht rückgängig gemacht werden.",
+                        "Tous les comptes, transactions, factures, budgets, dettes et règles seront supprimés et l'application repartira avec un seul compte espèces. Cette action est irréversible."
+                    )
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    confirmReset = false
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onResetAll()
+                }) { Text(tr("Delete everything", "حذف كل شيء", "Alles löschen", "Tout supprimer"), color = ExpenseRed) }
+            },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text(tr("Cancel", "إلغاء", "Abbrechen", "Annuler")) } }
+        )
     }
 }
 

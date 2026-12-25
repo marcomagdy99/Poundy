@@ -415,6 +415,10 @@ class MasarifiRepository(
 
     suspend fun buildJsonBackup(): String {
         val root = JSONObject()
+        // Magic header: restoreFromJson refuses any file that does not carry it, so a foreign JSON
+        // file (a household sync export, a CSV renamed to .json) can never clear the database.
+        root.put("app", BACKUP_APP_TAG)
+        root.put("schema", BACKUP_SCHEMA_VERSION)
         val accArr = JSONArray()
         db.accountDao().getAll().forEach { a ->
             accArr.put(JSONObject().apply {
@@ -485,8 +489,13 @@ class MasarifiRepository(
     }
 
     suspend fun restoreFromJson(jsonText: String): Result<String> = runCatching {
+        val root = runCatching { JSONObject(jsonText) }.getOrElse {
+            throw IllegalArgumentException("That file is not a Poundy backup: it is not readable JSON. Nothing was changed.")
+        }
+        // Validation pass before anything is parsed or cleared.
+        requirePoundyBackup(root)
+
         // Parse all records before clearing anything so a malformed backup cannot wipe existing data.
-        val root = JSONObject(jsonText)
         val accArr = root.optJSONArray("accounts") ?: JSONArray()
         val txArr = root.optJSONArray("transactions") ?: JSONArray()
         val commArr = root.optJSONArray("commitments") ?: JSONArray()
@@ -618,6 +627,30 @@ class MasarifiRepository(
         "Restored ${parsedAccounts.size} accounts, ${parsedTxs.size} transactions, ${parsedComms.size} commitments."
     }
 
+    /**
+     * Refuses anything that is not a backup written by [buildJsonBackup]. Throws before the database is
+     * touched, so a rejected file changes nothing.
+     */
+    private fun requirePoundyBackup(root: JSONObject) {
+        val app = root.optString("app", "")
+        val schema = root.optInt("schema", 0)
+        if (!app.equals(BACKUP_APP_TAG, ignoreCase = true) || schema < 1) {
+            throw IllegalArgumentException(
+                "That file is not a Poundy backup (missing the Poundy header). Use a file saved from Export & Encrypted Backup. Nothing was changed."
+            )
+        }
+        if (schema > BACKUP_SCHEMA_VERSION) {
+            throw IllegalArgumentException(
+                "That backup was written by a newer version of Poundy (schema $schema, this app reads $BACKUP_SCHEMA_VERSION). Nothing was changed."
+            )
+        }
+        if (root.optJSONArray("accounts") == null) {
+            throw IllegalArgumentException(
+                "That file is not a Poundy backup: it has no accounts section. A household sync file cannot be restored here. Nothing was changed."
+            )
+        }
+    }
+
     suspend fun refreshFxRates(): Result<String> = runCatching {
         val rates = FxRateFetcher.fetchRatesToEgp()
         if (rates.isEmpty()) error("Could not reach exchange rate source. Check internet.")
@@ -708,5 +741,6 @@ class MasarifiRepository(
         // a two-minute range is enough for an SMS and its app notification to land together.
         const val DEDUPE_WINDOW_MS = 2 * 60 * 1000L
         const val TRANSFER_WINDOW_MS = 15 * 60 * 1000L
+        const val BACKUP_APP_TAG = "poundy"
+        const val BACKUP_SCHEMA_VERSION = 1
     }
-}

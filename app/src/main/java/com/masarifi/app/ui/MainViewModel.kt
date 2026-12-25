@@ -161,7 +161,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }.onSuccess {
             _statusMessage.value = it
         }.onFailure {
-            _statusMessage.value = "Restore failed: wrong password or invalid file."
+            // A rejected file explains itself; a decrypt failure does not, so keep the old wording there.
+            _statusMessage.value = if (it is IllegalArgumentException) {
+                it.message ?: "Restore failed: invalid file."
+            } else {
+                "Restore failed: wrong password or invalid file."
+            }
         }
     }
 
