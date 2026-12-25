@@ -693,7 +693,9 @@ class MasarifiRepository(
     suspend fun allAccounts(): List<AccountEntity> = db.accountDao().getAll()
 
     companion object {
-        const val DEDUPE_WINDOW_MS = 5 * 60 * 1000L
+        // The fingerprint has no time bucket any more, so the dedupe window is what bounds a duplicate:
+        // a two-minute range is enough for an SMS and its app notification to land together.
+        const val DEDUPE_WINDOW_MS = 2 * 60 * 1000L
         const val TRANSFER_WINDOW_MS = 15 * 60 * 1000L
     }
 }

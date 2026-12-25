@@ -273,9 +273,11 @@ object TransactionParser {
 
         val category = customCategory ?: if (isAtm) "ATM Withdrawal" else autoCategorize(lowerBody)
 
-        val bucket = timestamp / (5 * 60 * 1000L)
+        // The fingerprint carries no time bucket: two alerts for one purchase must collapse even when
+        // they straddle a 5-minute boundary. Dedupe happens over a real time window in the repository.
         val keyPart = last4 ?: bankName.lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }.take(8)
-        val fingerprint = "${type.name}:${"%.2f".format(Locale.US, amount)}:$keyPart:$bucket"
+        val merchantPart = merchant.lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }.take(12)
+        val fingerprint = "${type.name}:${"%.2f".format(Locale.US, amount)}:$keyPart:$merchantPart"
 
         return ParseOutcome.Matched(
             type = type,

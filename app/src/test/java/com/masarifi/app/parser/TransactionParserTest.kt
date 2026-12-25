@@ -136,6 +136,23 @@ class TransactionParserTest {
     }
 
     @Test
+    fun fingerprintCollapsesAlertsStraddlingTheFiveMinuteBucket() {
+        val body = "Card **1234 debited EGP 300.00 at Starbucks"
+        val first = TransactionParser.parse("CIB", body, "", rules, accounts, 1_700_000_090_000L) as ParseOutcome.Matched
+        val second = TransactionParser.parse("CIB", body, "", rules, accounts, 1_700_000_150_000L) as ParseOutcome.Matched
+        // 60s apart, but they land in different 5-minute buckets: the fingerprint must still match.
+        assertEquals(first.fingerprint, second.fingerprint)
+    }
+
+    @Test
+    fun fingerprintSeparatesDifferentMerchants() {
+        val ts = 1_700_000_000_000L
+        val coffee = TransactionParser.parse("CIB", "Card **1234 debited EGP 300.00 at Starbucks", "", rules, accounts, ts) as ParseOutcome.Matched
+        val fuel = TransactionParser.parse("CIB", "Card **1234 debited EGP 300.00 at Chillout", "", rules, accounts, ts) as ParseOutcome.Matched
+        assertTrue(coffee.fingerprint != fuel.fingerprint)
+    }
+
+    @Test
     fun detectsInternalTransferMatch() {
         val outgoing = TransactionEntity(
             id = 10,
