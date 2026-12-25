@@ -1321,7 +1321,7 @@ private fun AddTransactionDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TransactionType.entries.forEach { t ->
+                    listOf(TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.TRANSFER).forEach { t ->
                         FilterChip(
                             selected = type == t,
                             onClick = { type = t },
