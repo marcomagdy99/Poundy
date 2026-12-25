@@ -612,6 +612,110 @@ private fun NoteEditorDialog(
                     }
                 }
 
+                // Compact icon toolbar pinned right below the top bar so it is never clipped on Samsung dialogs.
+                Surface(
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                    tonalElevation = 1.dp
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceAround,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = { activePanel = if (activePanel == "color") "none" else "color" }) {
+                            Icon(Icons.Outlined.Palette, contentDescription = "Color", tint = if (activePanel == "color") MaterialTheme.colorScheme.primary else mutedColor)
+                        }
+                        IconButton(onClick = { isChecklist = !isChecklist }) {
+                            Icon(
+                                if (isChecklist) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank,
+                                contentDescription = "Toggle checklist",
+                                tint = if (isChecklist) MaterialTheme.colorScheme.primary else mutedColor
+                            )
+                        }
+                        IconButton(onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                            Icon(Icons.Outlined.PhotoCamera, contentDescription = "Attach photo", tint = if (photoPath.isNotBlank()) MaterialTheme.colorScheme.primary else mutedColor)
+                        }
+                        IconButton(onClick = { showDrawing = true }) {
+                            Icon(Icons.Outlined.Draw, contentDescription = "Draw", tint = mutedColor)
+                        }
+                        IconButton(onClick = { activePanel = if (activePanel == "label") "none" else "label" }) {
+                            Icon(Icons.AutoMirrored.Outlined.Label, contentDescription = "Label", tint = if (activePanel == "label" || label.isNotBlank()) MaterialTheme.colorScheme.primary else mutedColor)
+                        }
+                        IconButton(onClick = { activePanel = if (activePanel == "reminder") "none" else "reminder" }) {
+                            Icon(Icons.Outlined.NotificationsActive, contentDescription = "Reminder", tint = if (activePanel == "reminder" || reminderAt > 0L) MaterialTheme.colorScheme.primary else mutedColor)
+                        }
+                    }
+                }
+
+                // Expandable micro-panel right below the icon toolbar
+                if (activePanel == "color") {
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(palette.indices.toList()) { idx ->
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(palette[idx])
+                                    .border(
+                                        width = if (colorIndex == idx) 2.5.dp else 1.dp,
+                                        color = if (colorIndex == idx) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                                        shape = CircleShape
+                                    )
+                                    .clickable { colorIndex = idx }
+                            )
+                        }
+                    }
+                } else if (activePanel == "label") {
+                    OutlinedTextField(
+                        value = label,
+                        onValueChange = { label = it },
+                        label = { Text(tr("Label / Folder", "تصنيف / مجلد", "Label / Ordner", "Étiquette")) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                } else if (activePanel == "reminder") {
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        item {
+                            FilterChip(selected = reminderAt == 0L, onClick = { reminderAt = 0L; activePanel = "none" }, label = { Text(tr("None", "بدون", "Aus", "Aucun")) })
+                        }
+                        item {
+                            FilterChip(selected = false, onClick = { reminderAt = System.currentTimeMillis() + 3_600_000L; activePanel = "none" }, label = { Text(tr("1 hour", "ساعة", "1 Std", "1 h")) })
+                        }
+                        item {
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    reminderAt = Calendar.getInstance().apply {
+                                        add(Calendar.DAY_OF_YEAR, 1)
+                                        set(Calendar.HOUR_OF_DAY, 9)
+                                        set(Calendar.MINUTE, 0)
+                                        set(Calendar.SECOND, 0)
+                                    }.timeInMillis
+                                    activePanel = "none"
+                                },
+                                label = { Text(tr("Tomorrow 9 AM", "غداً 9 ص", "Morgen 9 Uhr", "Demain 9 h")) }
+                            )
+                        }
+                        item {
+                            FilterChip(selected = false, onClick = { reminderAt = System.currentTimeMillis() + 3L * 86_400_000L; activePanel = "none" }, label = { Text(tr("3 days", "3 أيام", "3 Tage", "3 j")) })
+                        }
+                    }
+                }
+
                 // Full-screen distraction-free note canvas
                 Column(
                     modifier = Modifier
@@ -763,110 +867,6 @@ private fun NoteEditorDialog(
                                     label = { Text(formatShortDate(reminderAt), fontSize = 11.sp) }
                                 )
                             }
-                        }
-                    }
-                }
-
-                // Expandable micro-panel right above bottom toolbar
-                if (activePanel == "color") {
-                    LazyRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(palette.indices.toList()) { idx ->
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(palette[idx])
-                                    .border(
-                                        width = if (colorIndex == idx) 2.5.dp else 1.dp,
-                                        color = if (colorIndex == idx) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
-                                        shape = CircleShape
-                                    )
-                                    .clickable { colorIndex = idx }
-                            )
-                        }
-                    }
-                } else if (activePanel == "label") {
-                    OutlinedTextField(
-                        value = label,
-                        onValueChange = { label = it },
-                        label = { Text(tr("Label / Folder", "تصنيف / مجلد", "Label / Ordner", "Étiquette")) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
-                } else if (activePanel == "reminder") {
-                    LazyRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        item {
-                            FilterChip(selected = reminderAt == 0L, onClick = { reminderAt = 0L; activePanel = "none" }, label = { Text(tr("None", "بدون", "Aus", "Aucun")) })
-                        }
-                        item {
-                            FilterChip(selected = false, onClick = { reminderAt = System.currentTimeMillis() + 3_600_000L; activePanel = "none" }, label = { Text(tr("1 hour", "ساعة", "1 Std", "1 h")) })
-                        }
-                        item {
-                            FilterChip(
-                                selected = false,
-                                onClick = {
-                                    reminderAt = Calendar.getInstance().apply {
-                                        add(Calendar.DAY_OF_YEAR, 1)
-                                        set(Calendar.HOUR_OF_DAY, 9)
-                                        set(Calendar.MINUTE, 0)
-                                        set(Calendar.SECOND, 0)
-                                    }.timeInMillis
-                                    activePanel = "none"
-                                },
-                                label = { Text(tr("Tomorrow 9 AM", "غداً 9 ص", "Morgen 9 Uhr", "Demain 9 h")) }
-                            )
-                        }
-                        item {
-                            FilterChip(selected = false, onClick = { reminderAt = System.currentTimeMillis() + 3L * 86_400_000L; activePanel = "none" }, label = { Text(tr("3 days", "3 أيام", "3 Tage", "3 j")) })
-                        }
-                    }
-                }
-
-                // Sleek bottom icon toolbar (Google Keep style)
-                Surface(
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
-                    tonalElevation = 2.dp
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceAround,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(onClick = { activePanel = if (activePanel == "color") "none" else "color" }) {
-                            Icon(Icons.Outlined.Palette, contentDescription = "Color", tint = if (activePanel == "color") MaterialTheme.colorScheme.primary else mutedColor)
-                        }
-                        IconButton(onClick = { isChecklist = !isChecklist }) {
-                            Icon(
-                                if (isChecklist) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank,
-                                contentDescription = "Toggle checklist",
-                                tint = if (isChecklist) MaterialTheme.colorScheme.primary else mutedColor
-                            )
-                        }
-                        IconButton(onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-                            Icon(Icons.Outlined.PhotoCamera, contentDescription = "Attach photo", tint = if (photoPath.isNotBlank()) MaterialTheme.colorScheme.primary else mutedColor)
-                        }
-                        IconButton(onClick = { showDrawing = true }) {
-                            Icon(Icons.Outlined.Draw, contentDescription = "Draw", tint = mutedColor)
-                        }
-                        IconButton(onClick = { activePanel = if (activePanel == "label") "none" else "label" }) {
-                            Icon(Icons.AutoMirrored.Outlined.Label, contentDescription = "Label", tint = if (activePanel == "label" || label.isNotBlank()) MaterialTheme.colorScheme.primary else mutedColor)
-                        }
-                        IconButton(onClick = { activePanel = if (activePanel == "reminder") "none" else "reminder" }) {
-                            Icon(Icons.Outlined.NotificationsActive, contentDescription = "Reminder", tint = if (activePanel == "reminder" || reminderAt > 0L) MaterialTheme.colorScheme.primary else mutedColor)
                         }
                     }
                 }
