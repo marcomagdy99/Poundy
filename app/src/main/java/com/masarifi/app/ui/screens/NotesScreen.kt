@@ -23,9 +23,23 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
@@ -40,7 +54,6 @@ import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Label
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PushPin
@@ -271,7 +284,7 @@ fun NotesScreen(
                                 FilterChip(
                                     selected = selectedLabel == lbl,
                                     onClick = { selectedLabel = if (selectedLabel == lbl) null else lbl },
-                                    leadingIcon = { Icon(Icons.Outlined.Label, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Label, contentDescription = null, modifier = Modifier.size(14.dp)) },
                                     label = { Text(lbl) }
                                 )
                             }
@@ -507,19 +520,15 @@ private fun NoteEditorDialog(
     var label by remember { mutableStateOf(initial.label) }
     var photoPath by remember { mutableStateOf(initial.photoPath) }
     var reminderAt by remember { mutableStateOf(initial.reminderAt) }
+    // Bottom toolbar drawer: "none" | "color" | "label" | "reminder"
+    var activePanel by remember { mutableStateOf("none") }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) photoPath = saveNotePhotoCopy(ctx, uri) ?: photoPath
     }
-
-    FullScreenFormDialog(
-        title = if (isNew) tr("New Note", "ملاحظة جديدة", "Neue Notiz", "Nouvelle note")
-        else tr("Edit Note", "تعديل الملاحظة", "Notiz bearbeiten", "Modifier la note"),
-        confirmLabel = tr("Save Note", "حفظ الملاحظة", "Speichern", "Enregistrer"),
-        onDismiss = onDismiss,
-        onConfirm = {
-            if (title.isBlank() && body.isBlank() && items.isEmpty()) {
-                onDismiss(); return@FullScreenFormDialog
-            }
+    val saveAndClose = {
+        if (title.isBlank() && body.isBlank() && items.isEmpty() && photoPath.isBlank()) {
+            onDismiss()
+        } else {
             onSave(
                 initial.copy(
                     title = title.trim(),
@@ -533,211 +542,314 @@ private fun NoteEditorDialog(
                     reminderAt = reminderAt
                 )
             )
-        },
-        headerActions = {
-            IconButton(onClick = { pinned = !pinned }) {
-                Icon(
-                    Icons.Outlined.PushPin,
-                    contentDescription = "Pin",
-                    tint = if (pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        },
-        secondaryAction = if (!isNew) {
-            {
-                TextButton(
-                    onClick = { onDelete(initial.id) },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Outlined.Delete, contentDescription = null, tint = ExpenseRed, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(tr("Delete Note", "حذف الملاحظة", "Notiz löschen", "Supprimer"), color = ExpenseRed)
-                }
-            }
-        } else null
+        }
+    }
+    val bgColor = palette[colorIndex.coerceIn(0, palette.lastIndex)]
+    val inkColor = MaterialTheme.colorScheme.onSurface
+    val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Dialog(
+        onDismissRequest = saveAndClose,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
-        Text(tr("Color", "اللون", "Farbe", "Couleur"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(palette.indices.toList()) { idx ->
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(palette[idx])
-                        .border(
-                            width = if (colorIndex == idx) 2.5.dp else 1.dp,
-                            color = if (colorIndex == idx) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
-                            shape = CircleShape
-                        )
-                        .clickable { colorIndex = idx }
-                )
-            }
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = !isChecklist,
-                onClick = { isChecklist = false },
-                label = { Text(tr("Text", "نص", "Text", "Texte")) }
-            )
-            FilterChip(
-                selected = isChecklist,
-                onClick = { isChecklist = true },
-                label = { Text(tr("Checklist", "قائمة مهام", "Checkliste", "Liste")) }
-            )
-        }
-
-        OutlinedTextField(
-            value = title,
-            onValueChange = { title = it },
-            label = { Text(tr("Title", "العنوان", "Titel", "Titre")) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        if (!isChecklist) {
-            OutlinedTextField(
-                value = body,
-                onValueChange = { body = it },
-                label = { Text(tr("Note", "الملاحظة", "Notiz", "Note")) },
-                minLines = 6,
-                modifier = Modifier.fillMaxWidth()
-            )
-        } else {
-            items.forEachIndexed { idx, item ->
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = bgColor
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+            ) {
+                // Minimal Google Keep-style top bar
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(
-                        checked = item.checked,
-                        onCheckedChange = { c ->
-                            items = items.toMutableList().also { it[idx] = item.copy(checked = c) }
-                        }
-                    )
-                    Text(
-                        item.text,
-                        textDecoration = if (item.checked) TextDecoration.LineThrough else TextDecoration.None,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(onClick = { items = items.toMutableList().also { it.removeAt(idx) } }) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Remove", modifier = Modifier.size(16.dp))
-                    }
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = newItemText,
-                    onValueChange = { newItemText = it },
-                    placeholder = { Text(tr("Add item...", "إضافة عنصر...", "Punkt hinzufügen...", "Ajouter...")) },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(onClick = {
-                    val t = newItemText.trim()
-                    if (t.isNotEmpty()) {
-                        items = items + NoteChecklistItem(t)
-                        newItemText = ""
-                    }
-                }) {
-                    Icon(Icons.Outlined.Add, contentDescription = "Add item")
-                }
-            }
-        }
-
-        // Label / Folder
-        androidx.compose.material3.OutlinedTextField(
-            value = label,
-            onValueChange = { label = it },
-            label = { Text(tr("Label / Folder (optional)", "تصنيف / مجلد (اختياري)", "Label / Ordner (optional)", "Étiquette / Dossier")) },
-            leadingIcon = { Icon(Icons.Outlined.Label, contentDescription = null) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        // Photo attachment
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.OutlinedButton(
-                onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(Icons.Outlined.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(if (photoPath.isBlank()) tr("Attach Photo", "إرفاق صورة", "Foto anhängen", "Joindre photo") else tr("Change Photo", "تغيير الصورة", "Foto ändern", "Changer photo"))
-            }
-            if (photoPath.isNotBlank()) {
-                TextButton(onClick = { photoPath = "" }) { Text(tr("Remove", "حذف", "Entfernen", "Retirer"), color = ExpenseRed) }
-            }
-        }
-        if (photoPath.isNotBlank()) {
-            val bmp = remember(photoPath) {
-                runCatching { BitmapFactory.decodeFile(photoPath)?.asImageBitmap() }.getOrNull()
-            }
-            if (bmp != null) {
-                Image(
-                    bitmap = bmp,
-                    contentDescription = "Note photo",
-                    contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(150.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                )
-            }
-        }
+                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = saveAndClose) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back & save")
+                    }
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = { pinned = !pinned }) {
+                        Icon(
+                            Icons.Outlined.PushPin,
+                            contentDescription = "Pin",
+                            tint = if (pinned) MaterialTheme.colorScheme.primary else mutedColor
+                        )
+                    }
+                    if (!isNew) {
+                        IconButton(onClick = { onDelete(initial.id) }) {
+                            Icon(Icons.Outlined.Delete, contentDescription = "Delete", tint = mutedColor)
+                        }
+                    }
+                    IconButton(onClick = saveAndClose) {
+                        Icon(Icons.Outlined.Check, contentDescription = "Save", tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
 
-        // Reminder presets
-        Text(
-            tr("REMINDER", "تذكير", "ERINNERUNG", "RAPPEL"),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.8.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item {
-                FilterChip(selected = reminderAt == 0L, onClick = { reminderAt = 0L }, label = { Text(tr("None", "بدون", "Aus", "Aucun")) })
+                // Full-screen distraction-free note canvas
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (photoPath.isNotBlank()) {
+                        val bmp = remember(photoPath) {
+                            runCatching { BitmapFactory.decodeFile(photoPath)?.asImageBitmap() }.getOrNull()
+                        }
+                        if (bmp != null) {
+                            Box {
+                                Image(
+                                    bitmap = bmp,
+                                    contentDescription = "Note photo",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(210.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                )
+                                IconButton(
+                                    onClick = { photoPath = "" },
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(6.dp)
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.55f))
+                                ) {
+                                    Icon(Icons.Outlined.Close, contentDescription = "Remove photo", tint = Color.White, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
+
+                    // Borderless Title
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        if (title.isEmpty()) {
+                            Text(
+                                tr("Title", "العنوان", "Titel", "Titre"),
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = mutedColor.copy(alpha = 0.65f)
+                            )
+                        }
+                        BasicTextField(
+                            value = title,
+                            onValueChange = { title = it },
+                            textStyle = TextStyle(color = inkColor, fontSize = 22.sp, fontWeight = FontWeight.Bold),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    // Borderless Body or Checklist
+                    if (!isChecklist) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(360.dp)
+                        ) {
+                            if (body.isEmpty()) {
+                                Text(
+                                    tr("Note...", "اكتب ملاحظتك...", "Notiz...", "Note..."),
+                                    fontSize = 16.sp,
+                                    color = mutedColor.copy(alpha = 0.6f)
+                                )
+                            }
+                            BasicTextField(
+                                value = body,
+                                onValueChange = { body = it },
+                                textStyle = TextStyle(color = inkColor, fontSize = 16.sp, lineHeight = 24.sp),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    } else {
+                        items.forEachIndexed { idx, item ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = item.checked,
+                                    onCheckedChange = { c ->
+                                        items = items.toMutableList().also { it[idx] = item.copy(checked = c) }
+                                    }
+                                )
+                                Text(
+                                    item.text,
+                                    fontSize = 15.sp,
+                                    textDecoration = if (item.checked) TextDecoration.LineThrough else TextDecoration.None,
+                                    color = if (item.checked) mutedColor else inkColor,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(onClick = { items = items.toMutableList().also { it.removeAt(idx) } }) {
+                                    Icon(Icons.Outlined.Close, contentDescription = "Remove", modifier = Modifier.size(16.dp), tint = mutedColor)
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = newItemText,
+                                onValueChange = { newItemText = it },
+                                placeholder = { Text(tr("Add item...", "إضافة عنصر...", "Punkt hinzufügen...", "Ajouter...")) },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(onClick = {
+                                val t = newItemText.trim()
+                                if (t.isNotEmpty()) {
+                                    items = items + NoteChecklistItem(t)
+                                    newItemText = ""
+                                }
+                            }) {
+                                Icon(Icons.Outlined.Add, contentDescription = "Add item")
+                            }
+                        }
+                    }
+
+                    // Compact chips shown only when set
+                    if (label.isNotBlank() || reminderAt > 0L) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(top = 6.dp)
+                        ) {
+                            if (label.isNotBlank()) {
+                                FilterChip(
+                                    selected = true,
+                                    onClick = { activePanel = if (activePanel == "label") "none" else "label" },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Label, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                                    label = { Text(label, fontSize = 11.sp) }
+                                )
+                            }
+                            if (reminderAt > 0L) {
+                                FilterChip(
+                                    selected = true,
+                                    onClick = { activePanel = if (activePanel == "reminder") "none" else "reminder" },
+                                    leadingIcon = { Icon(Icons.Outlined.NotificationsActive, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                                    label = { Text(formatShortDate(reminderAt), fontSize = 11.sp) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Expandable micro-panel right above bottom toolbar
+                if (activePanel == "color") {
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(palette.indices.toList()) { idx ->
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(palette[idx])
+                                    .border(
+                                        width = if (colorIndex == idx) 2.5.dp else 1.dp,
+                                        color = if (colorIndex == idx) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                                        shape = CircleShape
+                                    )
+                                    .clickable { colorIndex = idx }
+                            )
+                        }
+                    }
+                } else if (activePanel == "label") {
+                    OutlinedTextField(
+                        value = label,
+                        onValueChange = { label = it },
+                        label = { Text(tr("Label / Folder", "تصنيف / مجلد", "Label / Ordner", "Étiquette")) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                } else if (activePanel == "reminder") {
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        item {
+                            FilterChip(selected = reminderAt == 0L, onClick = { reminderAt = 0L; activePanel = "none" }, label = { Text(tr("None", "بدون", "Aus", "Aucun")) })
+                        }
+                        item {
+                            FilterChip(selected = false, onClick = { reminderAt = System.currentTimeMillis() + 3_600_000L; activePanel = "none" }, label = { Text(tr("1 hour", "ساعة", "1 Std", "1 h")) })
+                        }
+                        item {
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    reminderAt = Calendar.getInstance().apply {
+                                        add(Calendar.DAY_OF_YEAR, 1)
+                                        set(Calendar.HOUR_OF_DAY, 9)
+                                        set(Calendar.MINUTE, 0)
+                                        set(Calendar.SECOND, 0)
+                                    }.timeInMillis
+                                    activePanel = "none"
+                                },
+                                label = { Text(tr("Tomorrow 9 AM", "غداً 9 ص", "Morgen 9 Uhr", "Demain 9 h")) }
+                            )
+                        }
+                        item {
+                            FilterChip(selected = false, onClick = { reminderAt = System.currentTimeMillis() + 3L * 86_400_000L; activePanel = "none" }, label = { Text(tr("3 days", "3 أيام", "3 Tage", "3 j")) })
+                        }
+                    }
+                }
+
+                // Sleek bottom icon toolbar (Google Keep style)
+                Surface(
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                    tonalElevation = 2.dp
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceAround,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = { activePanel = if (activePanel == "color") "none" else "color" }) {
+                            Icon(Icons.Outlined.Palette, contentDescription = "Color", tint = if (activePanel == "color") MaterialTheme.colorScheme.primary else mutedColor)
+                        }
+                        IconButton(onClick = { isChecklist = !isChecklist }) {
+                            Icon(
+                                if (isChecklist) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank,
+                                contentDescription = "Toggle checklist",
+                                tint = if (isChecklist) MaterialTheme.colorScheme.primary else mutedColor
+                            )
+                        }
+                        IconButton(onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                            Icon(Icons.Outlined.PhotoCamera, contentDescription = "Attach photo", tint = if (photoPath.isNotBlank()) MaterialTheme.colorScheme.primary else mutedColor)
+                        }
+                        IconButton(onClick = { activePanel = if (activePanel == "label") "none" else "label" }) {
+                            Icon(Icons.AutoMirrored.Outlined.Label, contentDescription = "Label", tint = if (activePanel == "label" || label.isNotBlank()) MaterialTheme.colorScheme.primary else mutedColor)
+                        }
+                        IconButton(onClick = { activePanel = if (activePanel == "reminder") "none" else "reminder" }) {
+                            Icon(Icons.Outlined.NotificationsActive, contentDescription = "Reminder", tint = if (activePanel == "reminder" || reminderAt > 0L) MaterialTheme.colorScheme.primary else mutedColor)
+                        }
+                    }
+                }
             }
-            item {
-                FilterChip(
-                    selected = false,
-                    onClick = { reminderAt = System.currentTimeMillis() + 3_600_000L },
-                    label = { Text(tr("In 1 hour", "بعد ساعة", "In 1 Std", "Dans 1 h")) }
-                )
-            }
-            item {
-                FilterChip(
-                    selected = false,
-                    onClick = {
-                        reminderAt = Calendar.getInstance().apply {
-                            add(Calendar.DAY_OF_YEAR, 1)
-                            set(Calendar.HOUR_OF_DAY, 9)
-                            set(Calendar.MINUTE, 0)
-                            set(Calendar.SECOND, 0)
-                        }.timeInMillis
-                    },
-                    label = { Text(tr("Tomorrow 9 AM", "غداً 9 ص", "Morgen 9 Uhr", "Demain 9 h")) }
-                )
-            }
-            item {
-                FilterChip(
-                    selected = false,
-                    onClick = { reminderAt = System.currentTimeMillis() + 3L * 86_400_000L },
-                    label = { Text(tr("In 3 days", "بعد 3 أيام", "In 3 Tagen", "Dans 3 j")) }
-                )
-            }
-        }
-        if (reminderAt > 0L) {
-            Text(
-                "⏰ ${formatShortDate(reminderAt)}",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary
-            )
         }
     }
 }
