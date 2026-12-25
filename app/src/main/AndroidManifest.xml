@@ -57,12 +57,14 @@
             android:name=".receiver.TransactionActionReceiver"
             android:exported="false" />
 
+        <!-- Not exported: internal alarms use explicit PendingIntents, and
+             BOOT_COMPLETED is a protected system broadcast, so other apps
+             cannot spoof reminder or note notifications. -->
         <receiver
             android:name=".receiver.CommitmentReminderReceiver"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="com.masarifi.app.ACTION_CHECK_REMINDERS" />
             </intent-filter>
         </receiver>
 

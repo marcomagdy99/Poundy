@@ -881,7 +881,7 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = backupPassword,
                         onValueChange = { backupPassword = it },
-                        label = { Text("Backup Password (optional AES-256)") },
+                        label = { Text(tr("Backup Password (required for email, AES-256)", "كلمة مرور النسخة (مطلوبة للإيميل، AES-256)", "Backup-Passwort (für E-Mail erforderlich, AES-256)", "Mot de passe (requis pour l'e-mail, AES-256)")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -903,8 +903,21 @@ fun SettingsScreen(
                     }
                     OutlinedButton(
                         onClick = { onEmailBackup(backupPassword) },
+                        enabled = backupPassword.isNotBlank(),
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(tr("Send Backup to Email", "إرسال النسخة للإيميل", "Backup per E-Mail senden", "Envoyer par e-mail")) }
+                    if (backupPassword.isBlank()) {
+                        Text(
+                            tr(
+                                "Set a backup password to enable email. Emailed backups are always encrypted.",
+                                "حط كلمة مرور للنسخة عشان تفعّل الإيميل. النسخ المرسلة بالإيميل مشفرة دائمًا.",
+                                "Setze ein Backup-Passwort, um E-Mail zu aktivieren. E-Mail-Backups sind immer verschlüsselt.",
+                                "Définis un mot de passe pour activer l'e-mail. Les sauvegardes par e-mail sont toujours chiffrées."
+                            ),
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     TextButton(onClick = { confirmReset = true }, modifier = Modifier.fillMaxWidth()) {
                         Text("Start Fresh - Reset All Data", color = ExpenseRed)
                     }

@@ -184,10 +184,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         DataExporter.shareTextReport(context, "Poundy Backup (JSON)", repo.buildJsonBackup())
     }
 
-    fun emailBackup(context: Context, email: String, password: String) = viewModelScope.launch {
+    fun emailBackup(context: Context, email: String, password: String) {
+        // Email leaves the device, so an emailed backup is always encrypted.
+        // Plain JSON backups remain available through Save File only.
+        if (password.isBlank()) {
+            _statusMessage.value =
+                "Set a backup password first. Email backups are always encrypted, so Poundy will not email a plain backup."
+            return
+        }
+        viewModelScope.launch {
         runCatching {
             val raw = repo.buildJsonBackup()
-            val payload = if (password.isNotBlank()) com.masarifi.app.data.BackupCrypto.encrypt(raw, password) else raw
+            val payload = com.masarifi.app.data.BackupCrypto.encrypt(raw, password)
             val dir = java.io.File(context.cacheDir, "reports").apply { mkdirs() }
             val file = java.io.File(dir, "poundy_backup.json")
             file.writeText(payload, Charsets.UTF_8)
@@ -205,6 +213,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             context.startActivity(android.content.Intent.createChooser(intent, "Send Poundy Backup").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
         }.onFailure {
             _statusMessage.value = "Email backup failed: ${it.message}"
+        }
         }
     }
 
