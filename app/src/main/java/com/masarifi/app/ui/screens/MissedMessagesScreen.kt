@@ -72,6 +72,7 @@ fun MissedMessagesScreen(
     accounts: List<AccountEntity>,
     onConvert: (Long, Long, TransactionType, Double, String, String, String) -> Unit,
     onDismiss: (Long) -> Unit,
+    onCreateRule: (String) -> Unit = {},
     onBack: () -> Unit
 ) {
     var converting by remember { mutableStateOf<IgnoredMessageEntity?>(null) }
@@ -159,6 +160,16 @@ fun MissedMessagesScreen(
                             ) {
                                 Text(tr("Not a transaction", "ليست معاملة", "Keine Buchung", "Ignorer"), fontSize = 12.sp)
                             }
+                        }
+                        TextButton(
+                            onClick = { onCreateRule(msg.sender) },
+                            contentPadding = PaddingValues(0.dp)
+                        ) {
+                            Text(
+                                tr("New bank sender? Create rule →", "مرسل بنكي جديد؟ إنشاء قاعدة ←", "Neuer Absender? Regel erstellen →", "Nouvel expéditeur ? Créer une règle →"),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                     }
                 }

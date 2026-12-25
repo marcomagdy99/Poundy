@@ -947,6 +947,9 @@ private fun SmallSwitch(label: String, checked: Boolean, onChange: (Boolean) -> 
 fun RulesAndTestScreen(
     rules: List<ParserRuleEntity>,
     testResult: ParseOutcome?,
+    rulePreview: List<String>? = null,
+    onPreviewRule: (ParserRuleEntity) -> Unit = {},
+    onClearPreview: () -> Unit = {},
     onRunTest: (String, String, String) -> Unit,
     onSaveRule: (ParserRuleEntity) -> Unit,
     onDeleteRule: (ParserRuleEntity) -> Unit,
@@ -1030,7 +1033,7 @@ fun RulesAndTestScreen(
         var credit by remember { mutableStateOf(EgyptianPresets.defaultCreditKeywords) }
 
         AlertDialog(
-            onDismissRequest = { showAddRule = false },
+            onDismissRequest = { showAddRule = false; onClearPreview() },
             title = { Text("New Bank Rule") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1038,6 +1041,28 @@ fun RulesAndTestScreen(
                     OutlinedTextField(value = senders, onValueChange = { senders = it }, label = { Text("Sender Aliases (comma)") }, singleLine = true)
                     OutlinedTextField(value = debit, onValueChange = { debit = it }, label = { Text("Debit Keywords") }, maxLines = 2)
                     OutlinedTextField(value = credit, onValueChange = { credit = it }, label = { Text("Credit Keywords") }, maxLines = 2)
+                    OutlinedButton(
+                        onClick = {
+                            onPreviewRule(
+                                ParserRuleEntity(
+                                    bankName = bankName.ifBlank { "Preview" },
+                                    senderPatterns = senders,
+                                    debitKeywords = debit,
+                                    creditKeywords = credit,
+                                    ignoreKeywords = EgyptianPresets.defaultIgnoreKeywords
+                                )
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Preview on last 500 SMS") }
+                    rulePreview?.let { hits ->
+                        Text(
+                            if (hits.isEmpty()) "0 matches in last 500 SMS."
+                            else "Matched ${hits.size} SMS:\n" + hits.take(5).joinToString("\n"),
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             },
             confirmButton = {
@@ -1052,10 +1077,11 @@ fun RulesAndTestScreen(
                             ignoreKeywords = EgyptianPresets.defaultIgnoreKeywords
                         )
                     )
+                    onClearPreview()
                     showAddRule = false
                 }) { Text("Save") }
             },
-            dismissButton = { TextButton(onClick = { showAddRule = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showAddRule = false; onClearPreview() }) { Text("Cancel") } }
         )
     }
 }

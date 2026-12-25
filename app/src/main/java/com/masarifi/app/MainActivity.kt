@@ -317,6 +317,7 @@ private fun MasarifiShell(
     val pausedCommitments by vm.pausedCommitments.collectAsStateWithLifecycle()
     val autoInstapayFee by vm.autoInstapayFee.collectAsStateWithLifecycle()
     val testResult by vm.testResult.collectAsStateWithLifecycle()
+    val rulePreview by vm.rulePreview.collectAsStateWithLifecycle()
     val statusMessage by vm.statusMessage.collectAsStateWithLifecycle()
 
     var route by remember { mutableStateOf(AppRoute.WALLET) }
@@ -451,7 +452,17 @@ private fun MasarifiShell(
                     onResetAll = vm::resetAllData,
                     onBack = { route = AppRoute.WALLET }
                 )
-                AppRoute.RULES -> RulesAndTestScreen(rules = rules, testResult = testResult, onRunTest = vm::runParserTest, onSaveRule = vm::saveRule, onDeleteRule = vm::deleteRule, onBack = { route = AppRoute.SETTINGS })
+                AppRoute.RULES -> RulesAndTestScreen(
+                    rules = rules,
+                    testResult = testResult,
+                    rulePreview = rulePreview,
+                    onPreviewRule = vm::previewRule,
+                    onClearPreview = vm::clearRulePreview,
+                    onRunTest = vm::runParserTest,
+                    onSaveRule = vm::saveRule,
+                    onDeleteRule = vm::deleteRule,
+                    onBack = { route = AppRoute.SETTINGS }
+                )
                 AppRoute.AUTO_TRACKING -> AutoTrackingScreen(
                     smsEnabled = smsEnabled,
                     notifEnabled = notifEnabled,
@@ -487,6 +498,7 @@ private fun MasarifiShell(
                     accounts = accounts,
                     onConvert = vm::convertIgnoredMessage,
                     onDismiss = vm::dismissIgnoredMessage,
+                    onCreateRule = { route = AppRoute.RULES },
                     onBack = { route = AppRoute.WALLET }
                 )
             }

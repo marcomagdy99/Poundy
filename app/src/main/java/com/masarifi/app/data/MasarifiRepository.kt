@@ -295,6 +295,52 @@ class MasarifiRepository(
         )
     }
 
+    /**
+     * Dry-run a candidate parser rule against the last [limit] SMS messages without writing anything.
+     * Returns matched summaries so the user can verify accuracy before activating the rule.
+     */
+    suspend fun previewRuleOnInbox(candidate: ParserRuleEntity, limit: Int = 500): List<String> {
+        val accounts = db.accountDao().getAll()
+        val ignored = db.ignoredEntryDao().getAll()
+        val mRules = db.merchantRuleDao().getAll()
+        val senderFilters = candidate.senderPatterns
+            .split(",")
+            .map { it.trim().lowercase(java.util.Locale.ROOT) }
+            .filter { it.isNotEmpty() }
+        val results = mutableListOf<String>()
+        runCatching {
+            context.contentResolver.query(
+                Uri.parse("content://sms/inbox"),
+                arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE),
+                null, null, "${Telephony.Sms.DATE} DESC"
+            )?.use { cursor ->
+                var count = 0
+                while (cursor.moveToNext() && count < limit) {
+                    count++
+                    val sender = cursor.getString(0).orEmpty()
+                    val body = cursor.getString(1).orEmpty()
+                    val date = cursor.getLong(2)
+                    val lowerSender = sender.lowercase(java.util.Locale.ROOT)
+                    if (senderFilters.isNotEmpty() && senderFilters.none { lowerSender.contains(it) }) continue
+                    val outcome = TransactionParser.parse(
+                        sender = sender,
+                        body = body,
+                        packageName = "",
+                        rules = listOf(candidate),
+                        accounts = accounts,
+                        timestamp = date,
+                        ignoredEntries = ignored,
+                        merchantRules = mRules
+                    )
+                    if (outcome is ParseOutcome.Matched) {
+                        results.add("${outcome.type.name} • ${formatEgp(outcome.amount)} • ${outcome.merchant} ($sender)")
+                    }
+                }
+            }
+        }
+        return results
+    }
+
     suspend fun ingestIncomingMessage(
         sender: String,
         body: String,
@@ -323,6 +369,16 @@ class MasarifiRepository(
                     )
                 )
                 db.ignoredMessageDao().pruneToLast(500)
+                // If an ignored SMS looks like a real bank alert, nudge the user to add a rule.
+                val hasMoney = Regex("""(?i)\d+(?:[.,]\d{1,2})?\s*(?:EGP|LE|جنيه|ج\.?م\.?)""").containsMatchIn(body)
+                if (hasMoney && source == TransactionSource.SMS) {
+                    TransactionNotifier.showAlert(
+                        context,
+                        9200 + (sender.hashCode() and 0xFF),
+                        "New bank sender? $sender",
+                        "Looks like a transaction. Open Missed messages to create a rule."
+                    )
+                }
             }
             return null
         }

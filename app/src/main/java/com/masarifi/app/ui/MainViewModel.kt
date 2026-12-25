@@ -68,6 +68,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _testResult = MutableStateFlow<ParseOutcome?>(null)
     val testResult: StateFlow<ParseOutcome?> = _testResult.asStateFlow()
 
+    private val _rulePreview = MutableStateFlow<List<String>?>(null)
+    val rulePreview: StateFlow<List<String>?> = _rulePreview.asStateFlow()
+
+    fun previewRule(rule: ParserRuleEntity) = viewModelScope.launch {
+        _rulePreview.value = repo.previewRuleOnInbox(rule, limit = 500)
+    }
+    fun clearRulePreview() { _rulePreview.value = null }
+
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
