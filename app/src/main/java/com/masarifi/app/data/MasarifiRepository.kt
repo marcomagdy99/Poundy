@@ -272,9 +272,15 @@ class MasarifiRepository(
                 fingerprint = parsed.fingerprint,
                 timestamp = timestamp
             )
-            val newId = db.transactionDao().insert(tx)
-            db.accountDao().adjustBalance(targetAccountId, -parsed.amount)
-            db.accountDao().adjustBalance(cashAccount.id, parsed.amount)
+            // Insert and balance writes are one transaction: this runs from a broadcast-receiver
+            // coroutine that Android can kill at any point, and a half-applied ATM transfer would
+            // leave the account balances out of step with the recorded history.
+            val newId = db.withTransaction {
+                val id = db.transactionDao().insert(tx)
+                db.accountDao().adjustBalance(targetAccountId, -parsed.amount)
+                db.accountDao().adjustBalance(cashAccount.id, parsed.amount)
+                id
+            }
             MasarifiWidgetUpdater.refresh(context)
             return tx.copy(id = newId)
         }
@@ -308,19 +314,24 @@ class MasarifiRepository(
             linkedTransferId = counter?.id,
             timestamp = timestamp
         )
-        val newId = db.transactionDao().insert(tx)
-        val delta = if (parsed.type == TransactionType.INCOME) effectiveAmount else -effectiveAmount
-        db.accountDao().adjustBalance(targetAccountId, delta)
+        // Insert, balance adjustment and counter-transfer link are one transaction, same reason as
+        // the ATM branch above: the receiver's coroutine can be killed between statements.
+        val newId = db.withTransaction {
+            val id = db.transactionDao().insert(tx)
+            val delta = if (parsed.type == TransactionType.INCOME) effectiveAmount else -effectiveAmount
+            db.accountDao().adjustBalance(targetAccountId, delta)
 
-        if (counter != null) {
-            db.transactionDao().update(
-                counter.copy(
-                    type = TransactionType.TRANSFER,
-                    category = "Transfer",
-                    linkedTransferId = newId,
-                    toAccountId = targetAccountId
+            if (counter != null) {
+                db.transactionDao().update(
+                    counter.copy(
+                        type = TransactionType.TRANSFER,
+                        category = "Transfer",
+                        linkedTransferId = id,
+                        toAccountId = targetAccountId
+                    )
                 )
-            )
+            }
+            id
         }
 
         val saved = tx.copy(id = newId)
