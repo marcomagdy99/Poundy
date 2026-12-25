@@ -1,0 +1,29 @@
+# Gradle / Build
+.gradle/
+build/
+app/build/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Local machine config & signing secrets
+local.properties
+*.jks
+*.keystore
+keystore.properties
+google-services.json
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Android Studio / NDK
+captures/
+.externalNativeBuild/
+.cxx/
+lint-results*.html
+lint-results*.xml

@@ -1,0 +1,90 @@
+package com.masarifi.app.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.masarifi.app.data.model.EgyptianPresets
+import com.masarifi.app.data.model.ThemeMode
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.dataStore by preferencesDataStore(name = "masarifi_prefs")
+
+class AppPrefs(private val context: Context) {
+    private val themeKey = stringPreferencesKey("theme_mode")
+    private val biometricKey = booleanPreferencesKey("biometric_lock")
+    private val autoCaptureKey = booleanPreferencesKey("auto_capture")
+    private val smsEnabledKey = booleanPreferencesKey("sms_tracking_enabled")
+    private val notifEnabledKey = booleanPreferencesKey("notif_tracking_enabled")
+    private val allowedAppsKey = stringPreferencesKey("allowed_notif_apps")
+    private val atmToCashKey = booleanPreferencesKey("atm_to_cash_wallet")
+    private val privacyModeKey = booleanPreferencesKey("privacy_mode")
+    private val flipToHideKey = booleanPreferencesKey("flip_to_hide")
+    private val monthStartDayKey = intPreferencesKey("month_start_day")
+    private val askMerchantRuleKey = booleanPreferencesKey("ask_save_merchant_rule")
+    private val dailyRemindersKey = booleanPreferencesKey("daily_reminders")
+    private val ccRemindersKey = booleanPreferencesKey("cc_due_reminders")
+    private val roastEnabledKey = booleanPreferencesKey("roast_enabled")
+    private val filterChipsKey = stringPreferencesKey("filter_chips")
+    private val userNameKey = stringPreferencesKey("user_name")
+    private val defaultAccountIdKey = androidx.datastore.preferences.core.longPreferencesKey("default_account_id")
+    private val onboardingDoneKey = booleanPreferencesKey("onboarding_done")
+    private val paidCommitmentsKey = stringPreferencesKey("paid_commitments")
+    private val pausedCommitmentsKey = stringPreferencesKey("paused_commitments")
+    private val autoInstapayFeeKey = booleanPreferencesKey("auto_instapay_fee")
+    private val appLanguageKey = stringPreferencesKey("app_language")
+
+    val themeMode: Flow<ThemeMode> = context.dataStore.data.map { prefs ->
+        runCatching { ThemeMode.valueOf(prefs[themeKey] ?: ThemeMode.SYSTEM.name) }
+            .getOrDefault(ThemeMode.SYSTEM)
+    }
+    val biometricEnabled: Flow<Boolean> = context.dataStore.data.map { it[biometricKey] ?: false }
+    val autoCaptureEnabled: Flow<Boolean> = context.dataStore.data.map { it[autoCaptureKey] ?: true }
+    val smsTrackingEnabled: Flow<Boolean> = context.dataStore.data.map { it[smsEnabledKey] ?: true }
+    val notifTrackingEnabled: Flow<Boolean> = context.dataStore.data.map { it[notifEnabledKey] ?: true }
+    val allowedNotifApps: Flow<String> = context.dataStore.data.map {
+        it[allowedAppsKey] ?: "com.egyptianbanks.instapay,app.telda.android,com.klivvr.app,com.nexta.app,com.fawry.myfawry"
+    }
+    val atmToCashWallet: Flow<Boolean> = context.dataStore.data.map { it[atmToCashKey] ?: false }
+    val privacyMode: Flow<Boolean> = context.dataStore.data.map { it[privacyModeKey] ?: false }
+    val flipToHide: Flow<Boolean> = context.dataStore.data.map { it[flipToHideKey] ?: false }
+    val monthStartDay: Flow<Int> = context.dataStore.data.map { (it[monthStartDayKey] ?: 1).coerceIn(1, 28) }
+    val askSaveMerchantRule: Flow<Boolean> = context.dataStore.data.map { it[askMerchantRuleKey] ?: true }
+    val dailyReminders: Flow<Boolean> = context.dataStore.data.map { it[dailyRemindersKey] ?: false }
+    val ccDueReminders: Flow<Boolean> = context.dataStore.data.map { it[ccRemindersKey] ?: true }
+    val roastEnabled: Flow<Boolean> = context.dataStore.data.map { it[roastEnabledKey] ?: false }
+    val filterChips: Flow<String> = context.dataStore.data.map { it[filterChipsKey] ?: EgyptianPresets.defaultFilterChips }
+    val userName: Flow<String> = context.dataStore.data.map { it[userNameKey] ?: "" }
+    val defaultAccountId: Flow<Long> = context.dataStore.data.map { it[defaultAccountIdKey] ?: -1L }
+    val onboardingDone: Flow<Boolean> = context.dataStore.data.map { it[onboardingDoneKey] ?: false }
+    val paidCommitments: Flow<String> = context.dataStore.data.map { it[paidCommitmentsKey] ?: "" }
+    val pausedCommitments: Flow<String> = context.dataStore.data.map { it[pausedCommitmentsKey] ?: "" }
+    val autoInstapayFee: Flow<Boolean> = context.dataStore.data.map { it[autoInstapayFeeKey] ?: false }
+    val appLanguage: Flow<String> = context.dataStore.data.map { it[appLanguageKey] ?: "en" }
+
+    suspend fun setThemeMode(mode: ThemeMode) { context.dataStore.edit { it[themeKey] = mode.name } }
+    suspend fun setBiometricEnabled(v: Boolean) { context.dataStore.edit { it[biometricKey] = v } }
+    suspend fun setAutoCaptureEnabled(v: Boolean) { context.dataStore.edit { it[autoCaptureKey] = v } }
+    suspend fun setSmsTrackingEnabled(v: Boolean) { context.dataStore.edit { it[smsEnabledKey] = v } }
+    suspend fun setNotifTrackingEnabled(v: Boolean) { context.dataStore.edit { it[notifEnabledKey] = v } }
+    suspend fun setAllowedNotifApps(v: String) { context.dataStore.edit { it[allowedAppsKey] = v } }
+    suspend fun setAtmToCashWallet(v: Boolean) { context.dataStore.edit { it[atmToCashKey] = v } }
+    suspend fun setPrivacyMode(v: Boolean) { context.dataStore.edit { it[privacyModeKey] = v } }
+    suspend fun setFlipToHide(v: Boolean) { context.dataStore.edit { it[flipToHideKey] = v } }
+    suspend fun setMonthStartDay(v: Int) { context.dataStore.edit { it[monthStartDayKey] = v.coerceIn(1, 28) } }
+    suspend fun setAskSaveMerchantRule(v: Boolean) { context.dataStore.edit { it[askMerchantRuleKey] = v } }
+    suspend fun setDailyReminders(v: Boolean) { context.dataStore.edit { it[dailyRemindersKey] = v } }
+    suspend fun setCcDueReminders(v: Boolean) { context.dataStore.edit { it[ccRemindersKey] = v } }
+    suspend fun setRoastEnabled(v: Boolean) { context.dataStore.edit { it[roastEnabledKey] = v } }
+    suspend fun setFilterChips(v: String) { context.dataStore.edit { it[filterChipsKey] = v } }
+    suspend fun setUserName(v: String) { context.dataStore.edit { it[userNameKey] = v.trim() } }
+    suspend fun setDefaultAccountId(id: Long) { context.dataStore.edit { it[defaultAccountIdKey] = id } }
+    suspend fun setOnboardingDone(v: Boolean) { context.dataStore.edit { it[onboardingDoneKey] = v } }
+    suspend fun setPaidCommitments(v: String) { context.dataStore.edit { it[paidCommitmentsKey] = v } }
+    suspend fun setPausedCommitments(v: String) { context.dataStore.edit { it[pausedCommitmentsKey] = v } }
+    suspend fun setAutoInstapayFee(v: Boolean) { context.dataStore.edit { it[autoInstapayFeeKey] = v } }
+    suspend fun setAppLanguage(code: String) { context.dataStore.edit { it[appLanguageKey] = code } }
+}

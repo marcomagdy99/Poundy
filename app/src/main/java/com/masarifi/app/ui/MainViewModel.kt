@@ -1,0 +1,226 @@
+package com.masarifi.app.ui
+
+import android.app.Application
+import android.content.Context
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.masarifi.app.MasarifiApp
+import com.masarifi.app.data.DataExporter
+import com.masarifi.app.data.model.AccountEntity
+import com.masarifi.app.data.model.CategoryBudgetEntity
+import com.masarifi.app.data.model.CommitmentEntity
+import com.masarifi.app.data.model.DebtEntity
+import com.masarifi.app.data.model.EgyptianPresets
+import com.masarifi.app.data.model.IgnoredEntryEntity
+import com.masarifi.app.data.model.MerchantRuleEntity
+import com.masarifi.app.data.model.ParserRuleEntity
+import com.masarifi.app.data.model.ThemeMode
+import com.masarifi.app.data.model.TransactionEntity
+import com.masarifi.app.data.model.TransactionType
+import com.masarifi.app.parser.ParseOutcome
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+    private val app = application as MasarifiApp
+    private val repo = app.repository
+    private val prefs = app.prefs
+
+    val accounts = repo.accounts.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val transactions = repo.transactions.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val commitments = repo.commitments.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val parserRules = repo.parserRules.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val merchantRules = repo.merchantRules.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val ignoredEntries = repo.ignoredEntries.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val budgets = repo.budgets.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val debts = repo.debts.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val themeMode = prefs.themeMode.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThemeMode.SYSTEM)
+    val biometricEnabled = prefs.biometricEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val autoCaptureEnabled = prefs.autoCaptureEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+    val smsTrackingEnabled = prefs.smsTrackingEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+    val notifTrackingEnabled = prefs.notifTrackingEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+    val allowedNotifApps = prefs.allowedNotifApps.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+    val atmToCashWallet = prefs.atmToCashWallet.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val privacyMode = prefs.privacyMode.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val flipToHide = prefs.flipToHide.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val monthStartDay = prefs.monthStartDay.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 1)
+    val askSaveMerchantRule = prefs.askSaveMerchantRule.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+    val dailyReminders = prefs.dailyReminders.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val ccDueReminders = prefs.ccDueReminders.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+    val roastEnabled = prefs.roastEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val filterChips = prefs.filterChips.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EgyptianPresets.defaultFilterChips)
+    val userName = prefs.userName.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+    val defaultAccountId = prefs.defaultAccountId.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), -1L)
+    val onboardingDone = prefs.onboardingDone.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+    val paidCommitments = prefs.paidCommitments.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+    val pausedCommitments = prefs.pausedCommitments.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+    val autoInstapayFee = prefs.autoInstapayFee.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val appLanguage = prefs.appLanguage.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "en")
+
+    private val _testResult = MutableStateFlow<ParseOutcome?>(null)
+    val testResult: StateFlow<ParseOutcome?> = _testResult.asStateFlow()
+
+    private val _statusMessage = MutableStateFlow<String?>(null)
+    val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
+
+    fun clearStatus() { _statusMessage.value = null }
+
+    fun saveAccount(account: AccountEntity) = viewModelScope.launch { repo.saveAccount(account) }
+    fun deleteAccount(account: AccountEntity) = viewModelScope.launch { repo.deleteAccount(account) }
+
+    fun addTransaction(
+        accountId: Long,
+        type: TransactionType,
+        amount: Double,
+        category: String,
+        merchant: String,
+        note: String = "",
+        toAccountId: Long? = null,
+        photoUri: String = "",
+        tripTag: String = ""
+    ) = viewModelScope.launch {
+        repo.addManualTransaction(accountId, type, amount, category, merchant, note, toAccountId, photoUri = photoUri, tripTag = tripTag)
+    }
+
+    fun updateCategory(txId: Long, category: String) = viewModelScope.launch {
+        repo.updateTransactionCategory(txId, category)
+    }
+
+    fun updateTransactionDetails(txId: Long, category: String, note: String, tripTag: String, photoUri: String) = viewModelScope.launch {
+        repo.updateTransactionDetails(txId, category, note, tripTag, photoUri)
+    }
+
+    fun markAsTransfer(txId: Long) = viewModelScope.launch { repo.convertToTransfer(txId) }
+    fun deleteTransaction(txId: Long) = viewModelScope.launch { repo.deleteAndRevertTransaction(txId) }
+
+    fun saveCommitment(c: CommitmentEntity) = viewModelScope.launch { repo.saveCommitment(c) }
+    fun deleteCommitment(c: CommitmentEntity) = viewModelScope.launch { repo.deleteCommitment(c) }
+
+    fun saveRule(rule: ParserRuleEntity) = viewModelScope.launch { repo.saveParserRule(rule) }
+    fun deleteRule(rule: ParserRuleEntity) = viewModelScope.launch { repo.deleteParserRule(rule) }
+
+    fun saveMerchantRule(pattern: String, category: String) = viewModelScope.launch { repo.saveMerchantRule(pattern, category) }
+    fun deleteMerchantRule(rule: MerchantRuleEntity) = viewModelScope.launch { repo.deleteMerchantRule(rule) }
+
+    fun saveIgnoredEntry(value: String, isTextPhrase: Boolean) = viewModelScope.launch { repo.saveIgnoredEntry(value, isTextPhrase) }
+    fun deleteIgnoredEntry(entry: IgnoredEntryEntity) = viewModelScope.launch { repo.deleteIgnoredEntry(entry) }
+
+    fun saveBudget(category: String, limit: Double) = viewModelScope.launch { repo.saveBudget(category, limit) }
+    fun deleteBudget(budget: CategoryBudgetEntity) = viewModelScope.launch { repo.deleteBudget(budget) }
+
+    fun saveDebt(debt: DebtEntity) = viewModelScope.launch { repo.saveDebt(debt) }
+    fun deleteDebt(debt: DebtEntity) = viewModelScope.launch { repo.deleteDebt(debt) }
+
+    fun runParserTest(sender: String, body: String, packageName: String = "") = viewModelScope.launch {
+        _testResult.value = repo.testParse(sender, body, packageName)
+    }
+
+    fun importPastSms() = viewModelScope.launch {
+        val count = repo.importPastSms()
+        _statusMessage.value = "Imported $count transaction(s) from SMS inbox."
+    }
+
+    fun exportCsv(context: Context) = viewModelScope.launch {
+        val csv = DataExporter.buildCsv(repo.allTransactions(), repo.allAccounts())
+        DataExporter.shareTextReport(context, "Poundy Transactions (CSV)", csv)
+    }
+
+    fun exportHtml(context: Context) = viewModelScope.launch {
+        val html = DataExporter.buildHtmlReport(repo.allTransactions(), repo.allAccounts())
+        DataExporter.shareTextReport(context, "Poundy Report (HTML)", html)
+    }
+
+    fun exportJsonBackup(context: Context) = viewModelScope.launch {
+        DataExporter.shareTextReport(context, "Poundy Backup (JSON)", repo.buildJsonBackup())
+    }
+
+    fun saveBackupToUri(context: Context, uri: android.net.Uri, password: String = "") = viewModelScope.launch {
+        runCatching {
+            val raw = repo.buildJsonBackup()
+            val payload = if (password.isNotBlank()) com.masarifi.app.data.BackupCrypto.encrypt(raw, password) else raw
+            context.contentResolver.openOutputStream(uri)?.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+        }.onSuccess {
+            _statusMessage.value = if (password.isNotBlank()) "Encrypted backup saved." else "Backup file saved."
+        }.onFailure {
+            _statusMessage.value = "Backup failed: ${it.message}"
+        }
+    }
+
+    fun restoreBackupFromUri(context: Context, uri: android.net.Uri, password: String = "") = viewModelScope.launch {
+        runCatching {
+            val content = context.contentResolver.openInputStream(uri)?.bufferedReader()?.readText().orEmpty()
+            val plain = if (com.masarifi.app.data.BackupCrypto.isEncrypted(content)) {
+                com.masarifi.app.data.BackupCrypto.decrypt(content, password).getOrThrow()
+            } else content
+            repo.restoreFromJson(plain).getOrThrow()
+        }.onSuccess {
+            _statusMessage.value = it
+        }.onFailure {
+            _statusMessage.value = "Restore failed: wrong password or invalid file."
+        }
+    }
+
+    fun refreshFxRates() = viewModelScope.launch {
+        _statusMessage.value = repo.refreshFxRates().getOrElse { it.message ?: "Failed to fetch rates." }
+    }
+
+    fun shareHouseholdFile(context: Context) = viewModelScope.launch {
+        val json = repo.buildHouseholdJson(userName.value)
+        DataExporter.shareTextReport(context, "Poundy Household Sync", json)
+    }
+
+    fun importHouseholdFile(context: Context, uri: android.net.Uri) = viewModelScope.launch {
+        runCatching {
+            val content = context.contentResolver.openInputStream(uri)?.bufferedReader()?.readText().orEmpty()
+            repo.mergeHouseholdJson(content).getOrThrow()
+        }.onSuccess {
+            _statusMessage.value = it
+        }.onFailure {
+            _statusMessage.value = "Could not import household file."
+        }
+    }
+
+    fun resetAllData() = viewModelScope.launch {
+        repo.resetAllData()
+        _statusMessage.value = "All data reset."
+    }
+
+    fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { prefs.setThemeMode(mode) }
+    fun setBiometricEnabled(v: Boolean) = viewModelScope.launch { prefs.setBiometricEnabled(v) }
+    fun setAutoCaptureEnabled(v: Boolean) = viewModelScope.launch { prefs.setAutoCaptureEnabled(v) }
+    fun setSmsTrackingEnabled(v: Boolean) = viewModelScope.launch { prefs.setSmsTrackingEnabled(v) }
+    fun setNotifTrackingEnabled(v: Boolean) = viewModelScope.launch { prefs.setNotifTrackingEnabled(v) }
+    fun setAllowedNotifApps(v: String) = viewModelScope.launch { prefs.setAllowedNotifApps(v) }
+    fun setAtmToCashWallet(v: Boolean) = viewModelScope.launch { prefs.setAtmToCashWallet(v) }
+    fun setPrivacyMode(v: Boolean) = viewModelScope.launch { prefs.setPrivacyMode(v) }
+    fun setFlipToHide(v: Boolean) = viewModelScope.launch { prefs.setFlipToHide(v) }
+    fun setMonthStartDay(v: Int) = viewModelScope.launch { prefs.setMonthStartDay(v) }
+    fun setAskSaveMerchantRule(v: Boolean) = viewModelScope.launch { prefs.setAskSaveMerchantRule(v) }
+    fun setDailyReminders(v: Boolean) = viewModelScope.launch { prefs.setDailyReminders(v) }
+    fun setCcDueReminders(v: Boolean) = viewModelScope.launch { prefs.setCcDueReminders(v) }
+    fun setRoastEnabled(v: Boolean) = viewModelScope.launch { prefs.setRoastEnabled(v) }
+    fun setFilterChips(v: String) = viewModelScope.launch { prefs.setFilterChips(v) }
+    fun setUserName(v: String) = viewModelScope.launch { prefs.setUserName(v) }
+    fun setDefaultAccountId(id: Long) = viewModelScope.launch { prefs.setDefaultAccountId(id) }
+    fun setOnboardingDone(v: Boolean) = viewModelScope.launch { prefs.setOnboardingDone(v) }
+
+    fun toggleCommitmentPaid(key: String) = viewModelScope.launch {
+        val current = paidCommitments.value.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toMutableSet()
+        if (!current.add(key)) current.remove(key)
+        prefs.setPaidCommitments(current.joinToString(","))
+    }
+
+    fun toggleCommitmentPaused(id: Long) = viewModelScope.launch {
+        val key = id.toString()
+        val current = pausedCommitments.value.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toMutableSet()
+        if (!current.add(key)) current.remove(key)
+        prefs.setPausedCommitments(current.joinToString(","))
+    }
+    fun setAutoInstapayFee(v: Boolean) = viewModelScope.launch { prefs.setAutoInstapayFee(v) }
+    fun setAppLanguage(code: String) = viewModelScope.launch { prefs.setAppLanguage(code) }
+}

@@ -1,0 +1,967 @@
+package com.masarifi.app.ui.screens
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.automirrored.outlined.Rule
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import com.masarifi.app.data.model.EgyptianPresets
+import com.masarifi.app.data.model.ParserRuleEntity
+import com.masarifi.app.data.model.ThemeMode
+import com.masarifi.app.data.model.TransactionEntity
+import com.masarifi.app.data.model.TransactionType
+import com.masarifi.app.parser.ParseOutcome
+import com.masarifi.app.ui.BrandTeal
+import com.masarifi.app.ui.ExpenseRed
+import com.masarifi.app.ui.IncomeGreen
+import com.masarifi.app.ui.formatEgp
+import com.masarifi.app.ui.startOfCycleMillis
+import com.masarifi.app.ui.AppLanguage
+import com.masarifi.app.ui.tr
+
+private val chartColors = listOf(
+    Color(0xFF0E7490),
+    Color(0xFF2563EB),
+    Color(0xFF059669),
+    Color(0xFFD97706),
+    Color(0xFF7C3AED),
+    Color(0xFFDB2777),
+    Color(0xFFDC2626),
+    Color(0xFF475569)
+)
+
+@Composable
+fun StatsScreen(transactions: List<TransactionEntity>, monthStartDay: Int = 1, hideAmounts: Boolean = false) {
+    val monthStart = remember(monthStartDay) { startOfCycleMillis(monthStartDay) }
+    val monthly = remember(transactions, monthStart) {
+        transactions.filter { it.timestamp >= monthStart && it.type != TransactionType.TRANSFER }
+    }
+    val totalSpent = monthly.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+    val totalIncome = monthly.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
+    val byCategory = remember(monthly) {
+        monthly
+            .filter { it.type == TransactionType.EXPENSE }
+            .groupBy { it.category }
+            .mapValues { (_, list) -> list.sumOf { it.amount } }
+            .entries
+            .sortedByDescending { it.value }
+    }
+    var selectedCategory by remember { mutableStateOf<String?>(null) }
+    val chartProgress by animateFloatAsState(
+        targetValue = 1f,
+        animationSpec = tween(durationMillis = 700),
+        label = "donut_progress"
+    )
+    // Last 6 months Income vs Expense series for the grouped bar chart.
+    val sixMonthSeries = remember(transactions) {
+        val cal = java.util.Calendar.getInstance()
+        val labelFmt = java.text.SimpleDateFormat("MMM", java.util.Locale.US)
+        (5 downTo 0).map { offset ->
+            val start = (cal.clone() as java.util.Calendar).apply {
+                add(java.util.Calendar.MONTH, -offset)
+                set(java.util.Calendar.DAY_OF_MONTH, 1)
+                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }
+            val end = (start.clone() as java.util.Calendar).apply {
+                add(java.util.Calendar.MONTH, 1)
+            }
+            val bucket = transactions.filter {
+                it.timestamp >= start.timeInMillis && it.timestamp < end.timeInMillis &&
+                    it.type != TransactionType.TRANSFER
+            }
+            Triple(
+                labelFmt.format(start.time),
+                bucket.filter { it.type == TransactionType.INCOME }.sumOf { it.amount },
+                bucket.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+            )
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 88.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text(tr("Monthly Stats", "إحصائيات الشهر", "Monatsstatistik", "Statistiques mensuelles"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        }
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SummaryCard(tr("Spent", "المصروف", "Ausgaben", "Dépenses"), formatEgp(totalSpent, hidden = hideAmounts), ExpenseRed, Modifier.weight(1f))
+                SummaryCard(tr("Income", "الدخل", "Einnahmen", "Revenus"), formatEgp(totalIncome, hidden = hideAmounts), IncomeGreen, Modifier.weight(1f))
+                SummaryCard(tr("Net", "الصافي", "Netto", "Net"), formatEgp(totalIncome - totalSpent, hidden = hideAmounts), BrandTeal, Modifier.weight(1f))
+            }
+        }
+        item {
+            val maxFlow = maxOf(totalIncome, totalSpent, 1.0)
+            val inRatio = (totalIncome / maxFlow).toFloat().coerceIn(0f, 1f)
+            val outRatio = (totalSpent / maxFlow).toFloat().coerceIn(0f, 1f)
+            val kept = (totalIncome - totalSpent).coerceAtLeast(0.0)
+            val keptPct = if (totalIncome > 0.0) ((kept / totalIncome) * 100.0).toInt().coerceIn(0, 100) else 0
+            val topCat = byCategory.firstOrNull()
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // Left Bento: Money Flow
+                    Card(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(tr("Money Flow", "حركة الأموال", "Geldfluss", "Flux financier"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                formatEgp(totalIncome - totalSpent, showDecimals = false, hidden = hideAmounts),
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            FlowMiniBar("IN", inRatio, IncomeGreen)
+                            FlowMiniBar("OUT", outRatio, ExpenseRed)
+                            Text(
+                                if (totalIncome >= totalSpent) tr("Left over", "متبقي", "Übrig", "Restant") else tr("Over spent", "تجاوز الصرف", "Überzogen", "Dépassé"),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (totalIncome >= totalSpent) IncomeGreen else ExpenseRed
+                            )
+                        }
+                    }
+                    // Right Bento: Savings Rate
+                    Card(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(tr("Saved Rate", "نسبة التوفير", "Sparquote", "Taux d'épargne"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                if (hideAmounts) "••%" else "$keptPct%",
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (keptPct >= 20) IncomeGreen else MaterialTheme.colorScheme.onSurface
+                            )
+                            FlowMiniBar("IN", inRatio, IncomeGreen)
+                            FlowMiniBar("OUT", outRatio, Color(0xFF64748B))
+                            Text(
+                                if (totalIncome > 0.0) "Kept of ${formatEgp(totalIncome, showDecimals = false, hidden = hideAmounts)}"
+                                else "Add income to track",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+                if (topCat != null && totalSpent > 0.0) {
+                    val topPct = ((topCat.value / totalSpent) * 100.0).toInt()
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(tr("Top Spending", "أعلى إنفاق", "Top-Ausgabe", "Plus grande dépense"), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("${topCat.key} • $topPct%", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Text(
+                                formatEgp(topCat.value, showDecimals = false, hidden = hideAmounts),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = ExpenseRed
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(tr("Spending by Category", "الصرف حسب الفئة", "Ausgaben nach Kategorie", "Dépenses par catégorie"), fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(16.dp))
+                    if (totalSpent <= 0.0) {
+                        Text("No expenses recorded this month yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        val activeEntry = byCategory.firstOrNull { it.key == selectedCategory }
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(190.dp)) {
+                            Canvas(modifier = Modifier.size(164.dp)) {
+                                var startAngle = -90f
+                                byCategory.forEachIndexed { idx, (cat, amount) ->
+                                    val fullSweep = ((amount / totalSpent) * 360f).toFloat()
+                                    val sweep = (fullSweep * chartProgress).coerceAtLeast(1.5f)
+                                    val isSelected = selectedCategory == null || selectedCategory == cat
+                                    val baseColor = chartColors[idx % chartColors.size]
+                                    drawArc(
+                                        color = if (isSelected) baseColor else baseColor.copy(alpha = 0.25f),
+                                        startAngle = startAngle,
+                                        sweepAngle = sweep,
+                                        useCenter = false,
+                                        style = Stroke(
+                                            width = if (selectedCategory == cat) 34.dp.toPx() else 26.dp.toPx(),
+                                            cap = StrokeCap.Butt
+                                        )
+                                    )
+                                    startAngle += fullSweep
+                                }
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    activeEntry?.key ?: "Total",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    formatEgp(activeEntry?.value ?: totalSpent, showDecimals = false, hidden = hideAmounts),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "Tap a category below to highlight",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+        item {
+            val maxVal = (sixMonthSeries.maxOfOrNull { maxOf(it.second, it.third) } ?: 1.0).coerceAtLeast(1.0)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Last 6 Months", fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            LegendDot("In", IncomeGreen)
+                            LegendDot("Out", ExpenseRed)
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(110.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        sixMonthSeries.forEach { (label, inc, exp) ->
+                            val incFrac = ((inc / maxVal).toFloat() * chartProgress).coerceIn(0f, 1f)
+                            val expFrac = ((exp / maxVal).toFloat() * chartProgress).coerceIn(0f, 1f)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Bottom,
+                                modifier = Modifier.height(110.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.Bottom,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                    modifier = Modifier.height(86.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(10.dp)
+                                            .height((82 * incFrac).dp.coerceAtLeast(if (inc > 0) 4.dp else 0.dp))
+                                            .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                                            .background(IncomeGreen)
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .width(10.dp)
+                                            .height((82 * expFrac).dp.coerceAtLeast(if (exp > 0) 4.dp else 0.dp))
+                                            .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                                            .background(ExpenseRed)
+                                    )
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            SpendingHeatmapCard(transactions = transactions)
+        }
+        items(byCategory.withIndex().toList(), key = { it.value.key }) { (idx, entry) ->
+            val pct = if (totalSpent > 0) ((entry.value / totalSpent) * 100).toInt() else 0
+            val isPicked = selectedCategory == entry.key
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { selectedCategory = if (isPicked) null else entry.key },
+                shape = RoundedCornerShape(12.dp),
+                color = if (isPicked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(12.dp)
+                            .clip(CircleShape)
+                            .background(chartColors[idx % chartColors.size])
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(entry.key, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                    Text("$pct%", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                    Spacer(Modifier.width(10.dp))
+                    Text(formatEgp(entry.value), fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpendingHeatmapCard(transactions: List<TransactionEntity>) {
+    val weeks = 12
+    val dayMillis = 86_400_000L
+    val grid = remember(transactions) {
+        val cal = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val totalsByDay = transactions
+            .filter { it.type == TransactionType.EXPENSE }
+            .groupBy { tx -> (tx.timestamp / dayMillis) }
+            .mapValues { (_, list) -> list.sumOf { it.amount } }
+        val todayBucket = cal.timeInMillis / dayMillis
+        val cells = (weeks * 7 - 1 downTo 0).map { offset ->
+            totalsByDay[todayBucket - offset] ?: 0.0
+        }
+        cells to (cells.maxOrNull() ?: 0.0).coerceAtLeast(1.0)
+    }
+    val (cells, maxDay) = grid
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Spending Heatmap (12 weeks)", fontWeight = FontWeight.Bold)
+                Text("Less -> More", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                for (w in 0 until weeks) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        for (d in 0 until 7) {
+                            val valAmt = cells[w * 7 + d]
+                            val intensity = (valAmt / maxDay).toFloat().coerceIn(0f, 1f)
+                            val cellColor = when {
+                                valAmt <= 0.0 -> MaterialTheme.colorScheme.surfaceVariant
+                                intensity < 0.25f -> Color(0xFF99F6E4)
+                                intensity < 0.55f -> Color(0xFF2DD4BF)
+                                intensity < 0.85f -> BrandTeal
+                                else -> Color(0xFF0C4A6E)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(cellColor)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LegendDot(label: String, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(color))
+        Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun FlowMiniBar(label: String, ratio: Float, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(24.dp))
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(7.dp)
+                .clip(RoundedCornerShape(50))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(ratio.coerceAtLeast(0.03f))
+                    .height(7.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(color)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SummaryCard(title: String, value: String, color: Color, modifier: Modifier = Modifier) {
+    Surface(modifier = modifier, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(title, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(4.dp))
+            Text(value, fontWeight = FontWeight.Bold, color = color, fontSize = 14.sp, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+fun SettingsScreen(
+    userName: String = "",
+    themeMode: ThemeMode,
+    appLanguage: String = "en",
+    biometricEnabled: Boolean,
+    autoCaptureEnabled: Boolean,
+    atmToCashWallet: Boolean = false,
+    privacyMode: Boolean = false,
+    flipToHide: Boolean = false,
+    askSaveMerchantRule: Boolean = true,
+    dailyReminders: Boolean = false,
+    ccDueReminders: Boolean = true,
+    roastEnabled: Boolean = false,
+    monthStartDay: Int = 1,
+    onUserNameChange: (String) -> Unit = {},
+    onThemeChange: (ThemeMode) -> Unit,
+    onLanguageChange: (String) -> Unit = {},
+    onBiometricChange: (Boolean) -> Unit,
+    onAutoCaptureChange: (Boolean) -> Unit,
+    onAtmToCashChange: (Boolean) -> Unit = {},
+    onPrivacyChange: (Boolean) -> Unit = {},
+    onFlipToHideChange: (Boolean) -> Unit = {},
+    onAskMerchantChange: (Boolean) -> Unit = {},
+    onDailyRemindersChange: (Boolean) -> Unit = {},
+    onCcRemindersChange: (Boolean) -> Unit = {},
+    onRoastChange: (Boolean) -> Unit = {},
+    onMonthStartDayChange: (Int) -> Unit = {},
+    onOpenRules: () -> Unit,
+    onOpenAutoTracking: () -> Unit = {},
+    onOpenIgnored: () -> Unit = {},
+    onOpenMerchantRules: () -> Unit = {},
+    onOpenBudgetsDebts: () -> Unit = {},
+    onOpenHousehold: () -> Unit = {},
+    onExportCsv: () -> Unit = {},
+    onExportHtml: () -> Unit = {},
+    onExportBackup: () -> Unit = {},
+    statusMessage: String? = null,
+    onRefreshFxRates: () -> Unit = {},
+    onSaveBackupFile: (Uri, String) -> Unit = { _, _ -> },
+    onRestoreBackupFile: (Uri, String) -> Unit = { _, _ -> },
+    onResetAll: () -> Unit = {},
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    var backupPassword by remember { mutableStateOf("") }
+    val saveBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri -> if (uri != null) onSaveBackupFile(uri, backupPassword) }
+    val restoreBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) onRestoreBackupFile(uri, backupPassword) }
+    var hasSms by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val smsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        hasSms = result[Manifest.permission.RECEIVE_SMS] == true
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 88.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
+                Text("Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Your Name", fontWeight = FontWeight.Bold)
+                    var nameInput by remember(userName) { mutableStateOf(userName) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = nameInput,
+                            onValueChange = { nameInput = it },
+                            label = { Text("Shown on Dashboard") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(onClick = {
+                            onUserNameChange(nameInput)
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            Toast.makeText(context, "Name saved ✓", Toast.LENGTH_SHORT).show()
+                        }) { Text("Save") }
+                    }
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(tr("Theme", "المظهر", "Design", "Thème"), fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThemeMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = themeMode == mode,
+                                onClick = { onThemeChange(mode) },
+                                label = { Text(mode.label) }
+                            )
+                        }
+                    }
+                    Text(tr("Language", "اللغة", "Sprache", "Langue"), fontWeight = FontWeight.Bold)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(AppLanguage.entries) { lang ->
+                            FilterChip(
+                                selected = appLanguage.equals(lang.code, ignoreCase = true),
+                                onClick = { onLanguageChange(lang.code) },
+                                label = { Text(lang.label) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(tr("Fingerprint / Biometric Lock", "قفل البصمة", "Fingerabdruck / Biometrie", "Verrouillage biométrique"), fontWeight = FontWeight.Bold)
+                            Text(tr("Require unlock when opening the app", "طلب فتح القفل عند فتح التطبيق", "Entsperren beim Öffnen erforderlich", "Déverrouillage requis à l'ouverture"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = biometricEnabled, onCheckedChange = onBiometricChange)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(tr("Auto-Capture SMS & Notifications", "القراءة التلقائية للرسايل والإشعارات", "SMS & Benachrichtigungen automatisch erfassen", "Capture auto SMS et notifications"), fontWeight = FontWeight.Bold)
+                            Text(tr("With OTP blocker & duplicate protection", "مع حظر أكواد OTP ومنع التكرار", "Mit OTP-Blocker & Duplikatschutz", "Avec blocage OTP et anti-doublon"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = autoCaptureEnabled, onCheckedChange = onAutoCaptureChange)
+                    }
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(tr("Android Permissions", "صلاحيات أندرويد", "Android-Berechtigungen", "Autorisations Android"), fontWeight = FontWeight.Bold)
+                    OutlinedButton(
+                        onClick = {
+                            val perms = buildList {
+                                add(Manifest.permission.RECEIVE_SMS)
+                                add(Manifest.permission.READ_SMS)
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    add(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            }.toTypedArray()
+                            runCatching { smsLauncher.launch(perms) }
+                                .onFailure {
+                                    Toast.makeText(
+                                        context,
+                                        "Open App Info > ⋮ > Allow restricted settings first",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                                data = Uri.fromParts("package", context.packageName, null)
+                                            }
+                                        )
+                                    }
+                                }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (hasSms) "SMS Permission Granted ✓" else "Grant SMS & Notification Permissions")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                        data = Uri.fromParts("package", context.packageName, null)
+                                    }
+                                )
+                            }.onFailure {
+                                Toast.makeText(context, "Could not open App Info", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Open App Info (Restricted Settings)")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                            }.onFailure {
+                                Toast.makeText(context, "Could not open Notification Access", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Open Notification Access Settings")
+                    }
+                }
+            }
+        }
+        item {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenRules),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.AutoMirrored.Outlined.Rule, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Rules & Test", fontWeight = FontWeight.Bold)
+                        Text("Customize bank keywords & test any SMS", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Icon(Icons.Outlined.ChevronRight, contentDescription = null)
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("More Tools", fontWeight = FontWeight.Bold)
+                    OutlinedButton(onClick = onOpenAutoTracking, modifier = Modifier.fillMaxWidth()) { Text("Automatic Tracking & Import SMS") }
+                    OutlinedButton(onClick = onOpenIgnored, modifier = Modifier.fillMaxWidth()) { Text("Ignored Cards & Text") }
+                    OutlinedButton(onClick = onOpenMerchantRules, modifier = Modifier.fillMaxWidth()) { Text("Merchant Rules") }
+                    OutlinedButton(onClick = onOpenBudgetsDebts, modifier = Modifier.fillMaxWidth()) { Text("Category Budgets & People/Debts") }
+                    OutlinedButton(onClick = onOpenHousehold, modifier = Modifier.fillMaxWidth()) { Text("Household (Local Sync File)") }
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Preferences & Alerts", fontWeight = FontWeight.Bold)
+                    Text("Month starts on day $monthStartDay", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(1, 20, 25, 28).forEach { d ->
+                            FilterChip(selected = monthStartDay == d, onClick = { onMonthStartDayChange(d) }, label = { Text("${d}th") })
+                        }
+                    }
+                    SmallSwitch("ATM cash -> Cash wallet", atmToCashWallet, onAtmToCashChange)
+                    SmallSwitch("Hide amounts (privacy mode)", privacyMode, onPrivacyChange)
+                    SmallSwitch("Flip phone to hide amounts", flipToHide, onFlipToHideChange)
+                    SmallSwitch("Ask to save merchant rule", askSaveMerchantRule, onAskMerchantChange)
+                    SmallSwitch("Daily reminders", dailyReminders, onDailyRemindersChange)
+                    SmallSwitch("Credit card due reminders", ccDueReminders, onCcRemindersChange)
+                    SmallSwitch("Roast me when over budget", roastEnabled, onRoastChange)
+                }
+            }
+        }
+        if (statusMessage != null) {
+            item {
+                Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                    Text(statusMessage, modifier = Modifier.fillMaxWidth().padding(12.dp), fontSize = 13.sp)
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Live Currency Rates (CBE)", fontWeight = FontWeight.Bold)
+                    Text(
+                        "Updates USD, EUR, SAR, AED subscriptions to today's EGP rate.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(onClick = onRefreshFxRates, modifier = Modifier.fillMaxWidth()) {
+                        Text("Update Exchange Rates Now")
+                    }
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Export & Encrypted Backup", fontWeight = FontWeight.Bold)
+                    OutlinedTextField(
+                        value = backupPassword,
+                        onValueChange = { backupPassword = it },
+                        label = { Text("Backup Password (optional AES-256)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = onExportCsv, modifier = Modifier.weight(1f)) { Text("CSV") }
+                        OutlinedButton(onClick = onExportHtml, modifier = Modifier.weight(1f)) { Text("HTML") }
+                        OutlinedButton(onClick = onExportBackup, modifier = Modifier.weight(1f)) { Text("Share") }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { runCatching { saveBackupLauncher.launch("poundy_backup.json") } },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Save File") }
+                        OutlinedButton(
+                            onClick = { runCatching { restoreBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) } },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Restore File") }
+                    }
+                    TextButton(onClick = onResetAll, modifier = Modifier.fillMaxWidth()) {
+                        Text("Start Fresh - Reset All Data", color = ExpenseRed)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmallSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, fontSize = 14.sp)
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+fun RulesAndTestScreen(
+    rules: List<ParserRuleEntity>,
+    testResult: ParseOutcome?,
+    onRunTest: (String, String, String) -> Unit,
+    onSaveRule: (ParserRuleEntity) -> Unit,
+    onDeleteRule: (ParserRuleEntity) -> Unit,
+    onBack: () -> Unit
+) {
+    var sender by remember { mutableStateOf("CIB") }
+    var sampleText by remember { mutableStateOf("Your card ending with 1234 was debited EGP 250.00 at Talabat.") }
+    var showAddRule by remember { mutableStateOf(false) }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 88.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
+                Text("Rules & Test", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                IconButton(onClick = { showAddRule = true }) { Icon(Icons.Outlined.Add, contentDescription = "Add rule") }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Test Any SMS / Notification", fontWeight = FontWeight.Bold)
+                    OutlinedTextField(value = sender, onValueChange = { sender = it }, label = { Text("Sender / App Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = sampleText, onValueChange = { sampleText = it }, label = { Text("Message Text") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+                    Button(onClick = { onRunTest(sender, sampleText, "") }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Test Parse")
+                    }
+                    testResult?.let { res ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant
+                        ) {
+                            val summary = when (res) {
+                                is ParseOutcome.Ignored -> "IGNORED: ${res.reason}"
+                                is ParseOutcome.Matched -> buildString {
+                                    appendLine("MATCHED: ${res.type.name} • ${formatEgp(res.amount)}")
+                                    appendLine("Bank: ${res.bankName} | Merchant: ${res.merchant}")
+                                    appendLine("Category: ${res.category} | Last4: ${res.last4 ?: "none"}")
+                                    append("Account: ${res.matchedAccountName ?: "Default bank account"}")
+                                }
+                            }
+                            Text(summary, modifier = Modifier.padding(12.dp), fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Text("Bank Keyword Rules (${rules.size})", fontWeight = FontWeight.Bold)
+        }
+        items(rules, key = { it.id }) { rule ->
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(rule.bankName, fontWeight = FontWeight.Bold)
+                        Text("Senders: ${rule.senderPatterns}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    }
+                    Switch(checked = rule.enabled, onCheckedChange = { onSaveRule(rule.copy(enabled = it)) })
+                    IconButton(onClick = { onDeleteRule(rule) }) {
+                        Icon(Icons.Outlined.Delete, contentDescription = "Delete", modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddRule) {
+        var bankName by remember { mutableStateOf("") }
+        var senders by remember { mutableStateOf("") }
+        var debit by remember { mutableStateOf(EgyptianPresets.defaultDebitKeywords) }
+        var credit by remember { mutableStateOf(EgyptianPresets.defaultCreditKeywords) }
+
+        AlertDialog(
+            onDismissRequest = { showAddRule = false },
+            title = { Text("New Bank Rule") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = bankName, onValueChange = { bankName = it }, label = { Text("Bank Name") }, singleLine = true)
+                    OutlinedTextField(value = senders, onValueChange = { senders = it }, label = { Text("Sender Aliases (comma)") }, singleLine = true)
+                    OutlinedTextField(value = debit, onValueChange = { debit = it }, label = { Text("Debit Keywords") }, maxLines = 2)
+                    OutlinedTextField(value = credit, onValueChange = { credit = it }, label = { Text("Credit Keywords") }, maxLines = 2)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    if (bankName.isBlank()) return@Button
+                    onSaveRule(
+                        ParserRuleEntity(
+                            bankName = bankName,
+                            senderPatterns = senders,
+                            debitKeywords = debit,
+                            creditKeywords = credit,
+                            ignoreKeywords = EgyptianPresets.defaultIgnoreKeywords
+                        )
+                    )
+                    showAddRule = false
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { showAddRule = false }) { Text("Cancel") } }
+        )
+    }
+}

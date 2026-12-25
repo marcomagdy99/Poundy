@@ -1,0 +1,358 @@
+package com.masarifi.app.parser
+
+import com.masarifi.app.data.model.AccountEntity
+import com.masarifi.app.data.model.EgyptianPresets
+import com.masarifi.app.data.model.IgnoredEntryEntity
+import com.masarifi.app.data.model.MerchantRuleEntity
+import com.masarifi.app.data.model.ParserRuleEntity
+import com.masarifi.app.data.model.TransactionEntity
+import com.masarifi.app.data.model.TransactionType
+import java.util.Locale
+import kotlin.math.abs
+
+sealed class ParseOutcome {
+    data class Matched(
+        val type: TransactionType,
+        val amount: Double,
+        val bankName: String,
+        val merchant: String,
+        val category: String,
+        val last4: String?,
+        val matchedAccountId: Long?,
+        val matchedAccountName: String?,
+        val fingerprint: String,
+        val isAtmWithdrawal: Boolean = false
+    ) : ParseOutcome()
+
+    data class Ignored(val reason: String) : ParseOutcome()
+}
+
+object TransactionParser {
+    private val currencyAmountRegex = Regex(
+        """(?i)(?:EGP|LE|L\.E\.?|ج\.?م\.?|جنيه)\s*([\d,]+(?:\.\d{1,2})?)|([\d,]+(?:\.\d{1,2})?)\s*(?:EGP|LE|L\.E\.?|ج\.?م\.?|جنيه)"""
+    )
+    private val fallbackAmountRegex = Regex(
+        """(?i)(?:amount|مبلغ|بقيمة|بمبلغ|for)\s*[:\-]?\s*([\d,]+(?:\.\d{1,2})?)"""
+    )
+    private val last4Regex = Regex(
+        """(?i)(?:\*{2,}|x{2,}|ending(?:\s+with)?|card|كارت|بطاقة|حساب|account)\s*[:#\-]?\s*(\d{3,6})\b"""
+    )
+    private val merchantAtRegex = Regex(
+        """(?i)(?:at|from|to|merchant|لدى|من|إلى|الى)\s+([A-Za-z0-9\u0600-\u06FF &._\-]{2,28})"""
+    )
+
+    // Structured bank SMS templates (inspired by sms-transaction-parser) checked before generic fallback.
+    private data class SmsTemplate(
+        val bankHint: String,
+        val type: TransactionType,
+        val regex: Regex,
+        val amountGroup: Int,
+        val merchantGroup: Int? = null,
+        val last4Group: Int? = null,
+        val isAtm: Boolean = false
+    )
+
+    private val egyptTemplates = listOf(
+        // CIB: "Purchase of 1,250.00 EGP at TALABAT on card **1234"
+        SmsTemplate(
+            bankHint = "CIB",
+            type = TransactionType.EXPENSE,
+            regex = Regex("""(?i)(?:purchase|payment)\s+of\s+([\d,]+(?:\.\d{1,2})?)\s*(?:EGP|LE|ج\.?م\.?)?\s+at\s+([A-Za-z0-9 &._\-]{2,28}?)(?:\s+on|\s+using|\s+card|\s*\.|$)(?:.*?\*{2,}(\d{4}))?"""),
+            amountGroup = 1,
+            merchantGroup = 2,
+            last4Group = 3
+        ),
+        // NBE / QNB / BM: "Your card ending 1234 was used for EGP 450.00 at CARREFOUR"
+        SmsTemplate(
+            bankHint = "Card",
+            type = TransactionType.EXPENSE,
+            regex = Regex("""(?i)card\s+(?:ending(?:\s+with)?|no\.?|\*{2,})\s*(\d{4}).*?(?:EGP|LE)\s*([\d,]+(?:\.\d{1,2})?)\s+(?:at|to)\s+([A-Za-z0-9 &._\-]{2,28}?)(?:\s+on|\s*\.|$)"""),
+            amountGroup = 2,
+            merchantGroup = 3,
+            last4Group = 1
+        ),
+        // ATM: "ATM withdrawal of EGP 1000 from **1234"
+        SmsTemplate(
+            bankHint = "ATM",
+            type = TransactionType.EXPENSE,
+            regex = Regex("""(?i)(?:atm\s+(?:cash\s+)?withdrawal|سحب\s+نقدي).*?(?:EGP|LE|جنيه|ج\.?م\.?)?\s*([\d,]+(?:\.\d{1,2})?)(?:\s*(?:EGP|LE|جنيه|ج\.?م\.?))?(?:.*?(\d{4}))?"""),
+            amountGroup = 1,
+            last4Group = 2,
+            isAtm = true
+        ),
+        // Ana Vodafone app notification:
+        // "لقد استلمت مبلغ 599 جنيه على فودافون كاش من Haba A Abouelela ، برقم 01110381611"
+        SmsTemplate(
+            bankHint = "Vodafone Cash",
+            type = TransactionType.INCOME,
+            regex = Regex("""(?is)(?:لقد\s+استلمت)\s+(?:مبلغ\s+)?([\d,]+(?:\.\d{1,2})?)\s*(?:جنيه|ج\.?م\.?|EGP|LE).*?(?:من)\s+([A-Za-z0-9\u0600-\u06FF ._\-]{2,30}?)(?:\s*[،,]|\s+برقم|\s+على|\s*\.|$)"""),
+            amountGroup = 1,
+            merchantGroup = 2
+        ),
+        // VF-Cash / Wallet incoming:
+        // "تم استلام مبلغ 599 جنيه من رقم 0111... المسجل بإسم Haba A Abouelela على رقم محفظتك 0109...1475."
+        SmsTemplate(
+            bankHint = "Vodafone Cash",
+            type = TransactionType.INCOME,
+            regex = Regex("""(?is)(?:تم\s+(?:استلام|إيداع|ايداع|إضافة|اضافة))\s+(?:مبلغ\s+)?([\d,]+(?:\.\d{1,2})?)\s*(?:جنيه|ج\.?م\.?|EGP|LE)"""),
+            amountGroup = 1
+        ),
+        // VF-Cash / Wallet outgoing:
+        // "تم تحويل مبلغ 650 جنيه إلى رقم ... المسجل بإسم ..."
+        SmsTemplate(
+            bankHint = "Vodafone Cash",
+            type = TransactionType.EXPENSE,
+            regex = Regex("""(?is)(?:تم\s+(?:تحويل|دفع|خصم))\s+(?:مبلغ\s+)?([\d,]+(?:\.\d{1,2})?)\s*(?:جنيه|ج\.?م\.?|EGP|LE)"""),
+            amountGroup = 1
+        ),
+        // InstaPay incoming: "You have received EGP 2,500.00 from Ahmed via InstaPay"
+        SmsTemplate(
+            bankHint = "InstaPay",
+            type = TransactionType.INCOME,
+            regex = Regex("""(?i)(?:received|transferred\s+to\s+you|تم\s+استلام|تحويل\s+إليك)\s*(?:مبلغ\s*)?(?:EGP|LE|ج\.?م\.?)?\s*([\d,]+(?:\.\d{1,2})?)\s*(?:EGP|LE|جنيه|ج\.?م\.?)?\s*(?:from|من)\s+([A-Za-z0-9\u0600-\u06FF ._\-]{2,24}?)(?:\s+via|\s+عبر|\s*\.|$)"""),
+            amountGroup = 1,
+            merchantGroup = 2
+        ),
+        // Mobile Wallet AR debit: "تم خصم / دفع / تحويل مبلغ 150.00 جنيه إلى ..."
+        SmsTemplate(
+            bankHint = "Wallet",
+            type = TransactionType.EXPENSE,
+            regex = Regex("""(?i)(?:تم\s+(?:خصم|دفع|تحويل))\s+(?:مبلغ\s+)?([\d,]+(?:\.\d{1,2})?)\s*(?:جنيه|ج\.?م\.?|EGP|LE)\s+(?:إلى|الى|لـ|لدى)\s+([A-Za-z0-9\u0600-\u06FF ._\-]{2,24})"""),
+            amountGroup = 1,
+            merchantGroup = 2
+        ),
+        // Mobile Wallet AR credit: "تم إيداع / إضافة مبلغ 500 جنيه من ..."
+        SmsTemplate(
+            bankHint = "Wallet",
+            type = TransactionType.INCOME,
+            regex = Regex("""(?i)(?:تم\s+(?:إيداع|إضافة|استلام))\s+(?:مبلغ\s+)?([\d,]+(?:\.\d{1,2})?)\s*(?:جنيه|ج\.?م\.?|EGP|LE)(?:\s+(?:من|عبر)\s+([A-Za-z0-9\u0600-\u06FF ._\-]{2,24}))?"""),
+            amountGroup = 1,
+            merchantGroup = 2
+        )
+    )
+
+    private val categoryHints = listOf(
+        "Food" to listOf("talabat", "elmenus", "mcdonald", "kfc", "starbucks", "restaurant", "cafe", "burger", "pizza", "مطعم", "كافيه", "أكل", "طلبات", "koshary"),
+        "Groceries" to listOf("kazyon", "bim", "seoudi", "elfergany", "carrefour", "hyperone", "spinneys", "كارفور", "كازيون", "بيم", "سعودي"),
+        "Transport" to listOf("uber", "careem", "indrive", "swvl", "did", "fuel", "mobil", "chillout", "total", "بنزين", "مواصلات", "اوبر", "كريم"),
+        "Bills" to listOf("we internet", "we-fbb", "sahl", "vodafone", "orange", "etisalat", "electricity", "water", "gas", "fawry", "rent", "chatgpt", "claude", "icloud", "كهرباء", "غاز", "مياه", "انترنت", "فوري", "فاتورة", "ايجار"),
+        "Entertainment" to listOf("netflix", "spotify", "youtube", "shahid", "watch it", "anghami", "disney", "cinema", "vox", "tod", "osn", "سينما"),
+        "Shopping" to listOf("amazon", "noon", "jumia", "ikea", "zara", "h&m", "adidas", "nike", "امازون", "نون", "جوميا"),
+        "Pharmacy" to listOf("pharmacy", "el ezaby", "seif", "صيدلية", "العزبي"),
+        "Health" to listOf("hospital", "clinic", "lab", "مستشفى", "عيادة", "دكتور"),
+        "Installments" to listOf("valu", "sympl", "souhoola", "contact", "aman", "forsa", "halan", "money fellows", "قسط", "اقساط"),
+        "Salary" to listOf("salary", "payroll", "راتب", "مرتب"),
+        "Certificate" to listOf("interest", "certificate", "coupon", "عائد", "فائدة", "شهادة")
+    )
+
+    fun parse(
+        sender: String,
+        body: String,
+        packageName: String,
+        rules: List<ParserRuleEntity>,
+        accounts: List<AccountEntity>,
+        timestamp: Long = System.currentTimeMillis(),
+        ignoredEntries: List<IgnoredEntryEntity> = emptyList(),
+        merchantRules: List<MerchantRuleEntity> = emptyList()
+    ): ParseOutcome {
+        val text = body.trim()
+        if (text.length < 6) return ParseOutcome.Ignored("Message too short")
+        val lowerBody = normalizeArabic(text.lowercase(Locale.ROOT))
+        val lowerSender = normalizeArabic(sender.trim().lowercase(Locale.ROOT))
+        val lowerPkg = packageName.trim().lowercase(Locale.ROOT)
+        val detectedDigits = last4Regex.find(text)?.groupValues?.get(1)
+
+        // Check user's ignored cards/account digits and ignored text phrases.
+        for (entry in ignoredEntries) {
+            val needle = entry.value.trim().lowercase(Locale.ROOT)
+            if (needle.isEmpty()) continue
+            if (entry.isTextPhrase && (lowerBody.contains(needle) || lowerSender.contains(needle))) {
+                return ParseOutcome.Ignored("Ignored text rule: \"${entry.value}\"")
+            }
+            if (!entry.isTextPhrase && (detectedDigits == needle || lowerBody.contains(needle))) {
+                return ParseOutcome.Ignored("Ignored card/account: ${entry.value}")
+            }
+        }
+
+        // Match rule by package name, sender alias, or alias mentioned inside the message body.
+        val matchedRule = rules.firstOrNull { rule ->
+            val aliases = splitCsv(rule.senderPatterns)
+            (lowerPkg.isNotBlank() && rule.packageName.isNotBlank() &&
+                rule.packageName.equals(lowerPkg, ignoreCase = true)) ||
+                aliases.any { alias ->
+                    val na = normalizeArabic(alias)
+                    lowerSender.contains(na) || (na.contains(lowerSender) && lowerSender.length >= 3)
+                }
+        } ?: rules.firstOrNull { rule ->
+            splitCsv(rule.senderPatterns).any { alias ->
+                val na = normalizeArabic(alias)
+                na.length >= 4 && lowerBody.contains(na)
+            }
+        }
+
+        val ignoreWords = splitCsv(matchedRule?.ignoreKeywords ?: EgyptianPresets.defaultIgnoreKeywords)
+        val blockedWord = ignoreWords.firstOrNull { lowerBody.contains(it) }
+        if (blockedWord != null) {
+            return ParseOutcome.Ignored("Blocked by safety/promo filter: \"$blockedWord\"")
+        }
+
+        // Try structured Egyptian bank templates first for sharper amount/merchant/card extraction.
+        val tplHit = egyptTemplates.firstNotNullOfOrNull { tpl ->
+            val m = tpl.regex.find(text) ?: return@firstNotNullOfOrNull null
+            val amt = m.groupValues.getOrNull(tpl.amountGroup)?.replace(",", "")?.toDoubleOrNull()
+                ?.takeIf { it > 0.0 } ?: return@firstNotNullOfOrNull null
+            Triple(tpl, m, amt)
+        }
+
+        val type: TransactionType
+        val amount: Double
+        val last4: String?
+        val bankName = matchedRule?.bankName ?: sender.ifBlank { tplHit?.first?.bankHint ?: "Unknown Bank" }
+        val merchant: String
+        val isAtm: Boolean
+
+        if (tplHit != null) {
+            val (tpl, match, tplAmount) = tplHit
+            val registeredName = Regex("""(?i)المسجل\s+ب[إا]سم\s+([A-Za-z0-9\u0600-\u06FF ]{2,30}?)(?:\s+على|\s+علي|\s+من|\s*\.|$)""")
+                .find(text)?.groupValues?.getOrNull(1)?.trim()
+            val walletLast4 = Regex("""(?i)(?:محفظتك|رقمك)\s*\d*(\d{4})\b""")
+                .find(text)?.groupValues?.getOrNull(1)
+            type = tpl.type
+            amount = tplAmount
+            last4 = (walletLast4
+                ?: tpl.last4Group?.let { match.groupValues.getOrNull(it)?.takeIf(String::isNotBlank) }
+                ?: detectedDigits)?.takeLast(4)
+            merchant = registeredName?.takeIf(String::isNotBlank)
+                ?: tpl.merchantGroup
+                    ?.let { match.groupValues.getOrNull(it)?.trim()?.trimEnd('.', ',', '-', ':')?.take(28) }
+                    ?.takeIf(String::isNotBlank)
+                ?: if (tpl.isAtm) "ATM Withdrawal" else bankName
+            isAtm = tpl.isAtm || (type == TransactionType.EXPENSE &&
+                splitCsv(EgyptianPresets.defaultAtmKeywords).any { lowerBody.contains(it) })
+        } else {
+            val debitWords = splitCsv(matchedRule?.debitKeywords ?: EgyptianPresets.defaultDebitKeywords)
+            val creditWords = splitCsv(matchedRule?.creditKeywords ?: EgyptianPresets.defaultCreditKeywords)
+
+            val debitScore = debitWords.count { lowerBody.contains(it) }
+            val creditScore = creditWords.count { lowerBody.contains(it) }
+
+            type = when {
+                debitScore == 0 && creditScore == 0 ->
+                    return ParseOutcome.Ignored("No debit/credit keywords matched")
+                debitScore > creditScore -> TransactionType.EXPENSE
+                creditScore > debitScore -> TransactionType.INCOME
+                else -> {
+                    val firstDebit = debitWords.mapNotNull { w -> lowerBody.indexOf(w).takeIf { it >= 0 } }.minOrNull() ?: Int.MAX_VALUE
+                    val firstCredit = creditWords.mapNotNull { w -> lowerBody.indexOf(w).takeIf { it >= 0 } }.minOrNull() ?: Int.MAX_VALUE
+                    if (firstDebit <= firstCredit) TransactionType.EXPENSE else TransactionType.INCOME
+                }
+            }
+
+            amount = extractAmount(text)
+                ?: return ParseOutcome.Ignored("Could not find an EGP amount")
+            if (amount <= 0.0) return ParseOutcome.Ignored("Amount must be positive")
+
+            last4 = detectedDigits?.takeLast(4)
+            merchant = extractMerchant(text, bankName)
+            isAtm = type == TransactionType.EXPENSE &&
+                splitCsv(EgyptianPresets.defaultAtmKeywords).any { lowerBody.contains(it) }
+        }
+
+        val matchedAccount = matchAccount(accounts, last4, sender, bankName, packageName, lowerBody)
+
+        // User-defined Merchant Rules take priority over built-in hints.
+        val customCategory = merchantRules.firstOrNull { rule ->
+            val pattern = rule.merchantPattern.trim().lowercase(Locale.ROOT)
+            pattern.isNotEmpty() && (lowerBody.contains(pattern) || merchant.lowercase(Locale.ROOT).contains(pattern))
+        }?.category
+
+        val category = customCategory ?: if (isAtm) "ATM Withdrawal" else autoCategorize(lowerBody)
+
+        val bucket = timestamp / (5 * 60 * 1000L)
+        val keyPart = last4 ?: bankName.lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }.take(8)
+        val fingerprint = "${type.name}:${"%.2f".format(Locale.US, amount)}:$keyPart:$bucket"
+
+        return ParseOutcome.Matched(
+            type = type,
+            amount = amount,
+            bankName = bankName,
+            merchant = merchant,
+            category = category,
+            last4 = last4,
+            matchedAccountId = matchedAccount?.id,
+            matchedAccountName = matchedAccount?.name,
+            fingerprint = fingerprint,
+            isAtmWithdrawal = isAtm
+        )
+    }
+
+    fun findInternalTransferMatch(
+        incoming: ParseOutcome.Matched,
+        incomingAccountId: Long,
+        recentTransactions: List<TransactionEntity>
+    ): TransactionEntity? {
+        val opposite = if (incoming.type == TransactionType.EXPENSE) TransactionType.INCOME else TransactionType.EXPENSE
+        return recentTransactions.firstOrNull { tx ->
+            tx.linkedTransferId == null &&
+                tx.type == opposite &&
+                tx.accountId != incomingAccountId &&
+                abs(tx.amount - incoming.amount) < 0.01
+        }
+    }
+
+    private fun extractAmount(text: String): Double? {
+        val match = currencyAmountRegex.find(text) ?: fallbackAmountRegex.find(text) ?: return null
+        val raw = match.groupValues.drop(1).firstOrNull { it.isNotBlank() } ?: return null
+        return raw.replace(",", "").toDoubleOrNull()
+    }
+
+    private fun extractMerchant(text: String, fallbackBank: String): String {
+        val raw = merchantAtRegex.find(text)?.groupValues?.get(1)?.trim() ?: return fallbackBank
+        return raw.trimEnd('.', ',', '-', ':').take(28).ifBlank { fallbackBank }
+    }
+
+    private fun matchAccount(
+        accounts: List<AccountEntity>,
+        last4: String?,
+        sender: String,
+        bankName: String,
+        packageName: String,
+        lowerBody: String = ""
+    ): AccountEntity? {
+        if (!last4.isNullOrBlank()) {
+            accounts.firstOrNull { it.last4.trim() == last4 }?.let { return it }
+        }
+        val lowerSender = normalizeArabic(sender.lowercase(Locale.ROOT))
+        val lowerBank = normalizeArabic(bankName.lowercase(Locale.ROOT))
+        return accounts.firstOrNull { acc ->
+            val aliases = splitCsv(acc.senderAliases).map(::normalizeArabic)
+            val aliasMatch = aliases.any {
+                lowerSender.contains(it) || lowerBank.contains(it) || (it.length >= 4 && lowerBody.contains(it))
+            }
+            val accNameNorm = normalizeArabic(acc.name.lowercase(Locale.ROOT))
+            val nameMatch = accNameNorm.contains(lowerBank) ||
+                (acc.bankKey.isNotBlank() && lowerBank.contains(acc.bankKey.lowercase(Locale.ROOT)))
+            val pkgMatch = packageName.isNotBlank() &&
+                EgyptianPresets.banks.firstOrNull { it.key == acc.bankKey }?.packageName
+                    ?.equals(packageName, ignoreCase = true) == true
+            aliasMatch || nameMatch || pkgMatch
+        }
+    }
+
+    private fun normalizeArabic(input: String): String = input
+        .replace('أ', 'ا')
+        .replace('إ', 'ا')
+        .replace('آ', 'ا')
+        .replace('ى', 'ي')
+        .replace('ة', 'ه')
+
+    private fun autoCategorize(lowerBody: String): String {
+        for ((category, words) in categoryHints) {
+            if (words.any { lowerBody.contains(normalizeArabic(it)) }) return category
+        }
+        return "Other"
+    }
+
+    private fun splitCsv(raw: String): List<String> =
+        raw.split(",").map { normalizeArabic(it.trim().lowercase(Locale.ROOT)) }.filter { it.isNotEmpty() }
+}
