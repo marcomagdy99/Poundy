@@ -337,6 +337,7 @@ private fun MasarifiShell(
                 AppRoute.STATS -> StatsScreen(transactions = transactions, monthStartDay = monthStartDay, hideAmounts = privacyMode)
                 AppRoute.ACCOUNTS -> AccountsScreen(
                     accounts = accounts,
+                    transactions = transactions,
                     defaultAccountId = defaultAccountId,
                     atmToCashWallet = atmToCash,
                     onAtmToCashChange = vm::setAtmToCashWallet,
@@ -345,7 +346,8 @@ private fun MasarifiShell(
                     onSetDefault = vm::setDefaultAccountId,
                     onBack = { route = AppRoute.WALLET },
                     onSaveAccount = vm::saveAccount,
-                    onDeleteAccount = vm::deleteAccount
+                    onDeleteAccount = vm::deleteAccount,
+                    onMoveTransactionsAndDelete = vm::moveTransactionsAndDeleteAccount
                 )
                 AppRoute.SETTINGS -> SettingsScreen(
                     userName = userName,

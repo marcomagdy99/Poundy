@@ -994,6 +994,7 @@ private fun TransactionRow(tx: TransactionEntity, accountName: String, hideAmoun
 @Composable
 fun AccountsScreen(
     accounts: List<AccountEntity>,
+    transactions: List<TransactionEntity> = emptyList(),
     defaultAccountId: Long = -1L,
     atmToCashWallet: Boolean = false,
     onAtmToCashChange: (Boolean) -> Unit = {},
@@ -1002,10 +1003,12 @@ fun AccountsScreen(
     onSetDefault: (Long) -> Unit = {},
     onBack: () -> Unit,
     onSaveAccount: (AccountEntity) -> Unit,
-    onDeleteAccount: (AccountEntity) -> Unit
+    onDeleteAccount: (AccountEntity) -> Unit,
+    onMoveTransactionsAndDelete: (AccountEntity, AccountEntity) -> Unit = { _, _ -> }
 ) {
     var editing by remember { mutableStateOf<AccountEntity?>(null) }
     var showAdd by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<AccountEntity?>(null) }
     val accCtx = LocalContext.current
     val accHaptic = LocalHapticFeedback.current
 
@@ -1089,7 +1092,7 @@ fun AccountsScreen(
                                 IconButton(onClick = { editing = account }) {
                                     Icon(Icons.Outlined.Edit, contentDescription = "Edit")
                                 }
-                                IconButton(onClick = { onDeleteAccount(account) }) {
+                                IconButton(onClick = { deleting = account }) {
                                     Icon(Icons.Outlined.Delete, contentDescription = "Delete")
                                 }
                             }
@@ -1133,6 +1136,68 @@ fun AccountsScreen(
                 Toast.makeText(accCtx, "Account saved ✓", Toast.LENGTH_SHORT).show()
                 showAdd = false
                 editing = null
+            }
+        )
+    }
+
+    deleting?.let { account ->
+        val affected = transactions.count { it.accountId == account.id || it.toAccountId == account.id }
+        val others = accounts.filter { it.id != account.id }
+        var moveToId by remember(account.id) { mutableStateOf<Long?>(null) }
+        val moveTarget = others.firstOrNull { it.id == moveToId }
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text(tr("Delete ${account.name}?", "حذف ${account.name}؟", "${account.name} löschen?", "Supprimer ${account.name} ?")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        tr(
+                            if (affected == 1) "1 transaction is recorded on this account and will be deleted with it. This cannot be undone."
+                            else "$affected transactions are recorded on this account and will be deleted with it. This cannot be undone.",
+                            if (affected == 1) "هناك معاملة واحدة مسجلة على هذا الحساب وسيتم حذفها معه. لا يمكن التراجع عن ذلك."
+                            else "هناك $affected معاملة مسجلة على هذا الحساب وسيتم حذفها معه. لا يمكن التراجع عن ذلك.",
+                            if (affected == 1) "1 Buchung gehört zu diesem Konto und wird mitgelöscht. Das kann nicht rückgängig gemacht werden."
+                            else "$affected Buchungen gehören zu diesem Konto und werden mitgelöscht. Das kann nicht rückgängig gemacht werden.",
+                            if (affected == 1) "1 transaction est enregistrée sur ce compte et sera supprimée avec lui. Cette action est irréversible."
+                            else "$affected transactions sont enregistrées sur ce compte et seront supprimées avec lui. Cette action est irréversible."
+                        )
+                    )
+                    if (affected > 0 && others.isNotEmpty()) {
+                        Text(tr("Keep the history instead:", "يمكنك الاحتفاظ بالسجل بدلاً من ذلك:", "Verlauf stattdessen behalten:", "Conserver l'historique :"))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            item {
+                                FilterChip(
+                                    selected = moveToId == null,
+                                    onClick = { moveToId = null },
+                                    label = { Text(tr("Delete them", "حذفها", "Löschen", "Les supprimer")) }
+                                )
+                            }
+                            items(others) { other ->
+                                FilterChip(
+                                    selected = moveToId == other.id,
+                                    onClick = { moveToId = other.id },
+                                    label = { Text(tr("Move to ${other.name}", "نقل إلى ${other.name}", "Nach ${other.name}", "Vers ${other.name}")) }
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    if (moveTarget != null) onMoveTransactionsAndDelete(account, moveTarget) else onDeleteAccount(account)
+                    accHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    deleting = null
+                }) {
+                    Text(
+                        if (moveTarget != null) tr("Move & delete", "نقل وحذف", "Verschieben & löschen", "Déplacer et supprimer")
+                        else tr("Delete", "حذف", "Löschen", "Supprimer"),
+                        color = ExpenseRed
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleting = null }) { Text(tr("Cancel", "إلغاء", "Abbrechen", "Annuler")) }
             }
         )
     }

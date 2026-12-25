@@ -73,6 +73,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun saveAccount(account: AccountEntity) = viewModelScope.launch { repo.saveAccount(account) }
     fun deleteAccount(account: AccountEntity) = viewModelScope.launch { repo.deleteAccount(account) }
 
+    fun moveTransactionsAndDeleteAccount(account: AccountEntity, target: AccountEntity) = viewModelScope.launch {
+        repo.moveTransactionsToAccount(account, target)
+        repo.deleteAccount(account)
+    }
+
     fun addTransaction(
         accountId: Long,
         type: TransactionType,

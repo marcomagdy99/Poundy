@@ -76,6 +76,33 @@ class MasarifiRepository(
         MasarifiWidgetUpdater.refresh(context)
     }
 
+    /**
+     * Re-points every transaction that belongs to [account] at [target], so the history survives the
+     * account's deletion. The target balance is adjusted by the net effect of the moved rows, so its
+     * balance still matches its history. Deletion itself still goes through [deleteAccount].
+     */
+    suspend fun moveTransactionsToAccount(account: AccountEntity, target: AccountEntity) {
+        db.withTransaction {
+            val moved = db.transactionDao().getAll()
+                .filter { it.accountId == account.id || it.toAccountId == account.id }
+            var net = 0.0
+            moved.forEach { tx ->
+                if (tx.accountId == account.id) {
+                    net += when (tx.type) {
+                        TransactionType.INCOME -> tx.amount
+                        TransactionType.EXPENSE -> -tx.amount
+                        TransactionType.TRANSFER -> -tx.amount
+                    }
+                }
+                if (tx.toAccountId == account.id) net += tx.amount
+            }
+            db.transactionDao().reassignAccount(account.id, target.id)
+            db.transactionDao().reassignDestination(account.id, target.id)
+            if (net != 0.0) db.accountDao().adjustBalance(target.id, net)
+        }
+        MasarifiWidgetUpdater.refresh(context)
+    }
+
     suspend fun addManualTransaction(
         accountId: Long,
         type: TransactionType,

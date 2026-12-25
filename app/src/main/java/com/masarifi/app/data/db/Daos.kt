@@ -72,6 +72,12 @@ interface TransactionDao {
     @Query("DELETE FROM transactions WHERE accountId = :accountId OR toAccountId = :accountId")
     suspend fun deleteByAccount(accountId: Long)
 
+    @Query("UPDATE transactions SET accountId = :toAccountId WHERE accountId = :fromAccountId")
+    suspend fun reassignAccount(fromAccountId: Long, toAccountId: Long)
+
+    @Query("UPDATE transactions SET toAccountId = :toAccountId WHERE toAccountId = :fromAccountId")
+    suspend fun reassignDestination(fromAccountId: Long, toAccountId: Long)
+
     @Query("UPDATE transactions SET category = :category WHERE id = :id")
     suspend fun updateCategory(id: Long, category: String)
 
