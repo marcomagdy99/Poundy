@@ -69,6 +69,7 @@ import com.masarifi.app.ui.screens.DashboardScreen
 import com.masarifi.app.ui.screens.HouseholdScreen
 import com.masarifi.app.ui.screens.IgnoredCardsScreen
 import com.masarifi.app.ui.screens.MerchantRulesScreen
+import com.masarifi.app.ui.screens.MissedMessagesScreen
 import com.masarifi.app.ui.screens.OnboardingScreen
 import com.masarifi.app.ui.screens.RulesAndTestScreen
 import com.masarifi.app.ui.screens.SettingsScreen
@@ -273,7 +274,7 @@ private fun LockScreen(
 }
 
 private enum class AppRoute {
-    WALLET, BILLS, STATS, ACCOUNTS, SETTINGS, RULES, AUTO_TRACKING, IGNORED, MERCHANT_RULES, BUDGETS_DEBTS, HOUSEHOLD
+    WALLET, BILLS, STATS, ACCOUNTS, SETTINGS, RULES, AUTO_TRACKING, IGNORED, MERCHANT_RULES, BUDGETS_DEBTS, HOUSEHOLD, MISSED_MESSAGES
 }
 
 @Composable
@@ -289,6 +290,9 @@ private fun MasarifiShell(
     val rules by vm.parserRules.collectAsStateWithLifecycle()
     val merchantRules by vm.merchantRules.collectAsStateWithLifecycle()
     val ignored by vm.ignoredEntries.collectAsStateWithLifecycle()
+    val ignoredMessages by vm.ignoredMessages.collectAsStateWithLifecycle()
+    val lastSmsIngestAt by vm.lastSmsIngestAt.collectAsStateWithLifecycle()
+    val lastNotifIngestAt by vm.lastNotifIngestAt.collectAsStateWithLifecycle()
     val budgets by vm.budgets.collectAsStateWithLifecycle()
     val debts by vm.debts.collectAsStateWithLifecycle()
     val themeMode by vm.themeMode.collectAsStateWithLifecycle()
@@ -325,7 +329,8 @@ private fun MasarifiShell(
             AppRoute.IGNORED,
             AppRoute.MERCHANT_RULES,
             AppRoute.BUDGETS_DEBTS,
-            AppRoute.HOUSEHOLD -> AppRoute.SETTINGS
+            AppRoute.HOUSEHOLD,
+            AppRoute.MISSED_MESSAGES -> AppRoute.SETTINGS
             else -> AppRoute.WALLET
         }
     }
@@ -349,6 +354,9 @@ private fun MasarifiShell(
                     commitments = commitments,
                     paidKeysCsv = paidCommitments,
                     pausedIdsCsv = pausedCommitments,
+                    missedMessagesCount = ignoredMessages.size,
+                    lastSmsIngestAt = lastSmsIngestAt,
+                    lastNotifIngestAt = lastNotifIngestAt,
                     userName = userName,
                     defaultAccountId = defaultAccountId,
                     openQuickAddInitially = startWithQuickAdd,
@@ -363,6 +371,7 @@ private fun MasarifiShell(
                     onOpenAccounts = { route = AppRoute.ACCOUNTS },
                     onOpenBills = { route = AppRoute.BILLS },
                     onOpenSettings = { route = AppRoute.SETTINGS },
+                    onOpenMissedMessages = { route = AppRoute.MISSED_MESSAGES },
                     onAddTransaction = { accId, type, amount, cat, merchant, note, toId, photoUri, tripTag ->
                         vm.addTransaction(accId, type, amount, cat, merchant, note, toId, photoUri, tripTag)
                     },
@@ -375,6 +384,7 @@ private fun MasarifiShell(
                 )
                 AppRoute.BILLS -> CommitmentsScreen(
                     commitments = commitments,
+                    transactions = transactions,
                     paidKeysCsv = paidCommitments,
                     pausedIdsCsv = pausedCommitments,
                     onTogglePaid = vm::toggleCommitmentPaid,
@@ -395,7 +405,8 @@ private fun MasarifiShell(
                     onBack = { route = AppRoute.WALLET },
                     onSaveAccount = vm::saveAccount,
                     onDeleteAccount = vm::deleteAccount,
-                    onMoveTransactionsAndDelete = vm::moveTransactionsAndDeleteAccount
+                    onMoveTransactionsAndDelete = vm::moveTransactionsAndDeleteAccount,
+                    onReconcileAccount = vm::reconcileAccount
                 )
                 AppRoute.SETTINGS -> SettingsScreen(
                     userName = userName,
@@ -470,6 +481,13 @@ private fun MasarifiShell(
                     onShareFile = { vm.shareHouseholdFile(context) },
                     statusMessage = statusMessage,
                     onBack = { route = AppRoute.SETTINGS }
+                )
+                AppRoute.MISSED_MESSAGES -> MissedMessagesScreen(
+                    messages = ignoredMessages,
+                    accounts = accounts,
+                    onConvert = vm::convertIgnoredMessage,
+                    onDismiss = vm::dismissIgnoredMessage,
+                    onBack = { route = AppRoute.WALLET }
                 )
             }
         }

@@ -21,7 +21,8 @@ sealed class ParseOutcome {
         val matchedAccountId: Long?,
         val matchedAccountName: String?,
         val fingerprint: String,
-        val isAtmWithdrawal: Boolean = false
+        val isAtmWithdrawal: Boolean = false,
+        val reportedBalance: Double? = null
     ) : ParseOutcome()
 
     data class Ignored(val reason: String) : ParseOutcome()
@@ -39,6 +40,9 @@ object TransactionParser {
     )
     private val merchantAtRegex = Regex(
         """(?i)(?:at|from|to|merchant|لدى|من|إلى|الى)\s+([A-Za-z0-9\u0600-\u06FF &._\-]{2,28})"""
+    )
+    private val balanceRegex = Regex(
+        """(?i)(?:avail(?:able)?\s*bal(?:ance)?|new\s*bal(?:ance)?|balance|bal|رصيدك(?:\s+الحالي|\s+المتاح)?|الرصيد(?:\s+الحالي|\s+المتاح)?)\s*(?:is|[:=\-]|هو)?\s*(?:EGP|LE|L\.E\.?|ج\.?م\.?|جنيه)?\s*([\d,]+(?:\.\d{1,2})?)"""
     )
 
     // Structured bank SMS templates (inspired by sms-transaction-parser) checked before generic fallback.
@@ -279,6 +283,8 @@ object TransactionParser {
         val merchantPart = merchant.lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }.take(12)
         val fingerprint = "${type.name}:${"%.2f".format(Locale.US, amount)}:$keyPart:$merchantPart"
 
+        val reportedBalance = extractReportedBalance(text)
+
         return ParseOutcome.Matched(
             type = type,
             amount = amount,
@@ -289,8 +295,14 @@ object TransactionParser {
             matchedAccountId = matchedAccount?.id,
             matchedAccountName = matchedAccount?.name,
             fingerprint = fingerprint,
-            isAtmWithdrawal = isAtm
+            isAtmWithdrawal = isAtm,
+            reportedBalance = reportedBalance
         )
+    }
+
+    fun extractReportedBalance(text: String): Double? {
+        val m = balanceRegex.find(normalizeArabic(text)) ?: return null
+        return m.groupValues.getOrNull(1)?.replace(",", "")?.toDoubleOrNull()?.takeIf { it >= 0.0 }
     }
 
     fun findInternalTransferMatch(

@@ -18,7 +18,8 @@ enum class AccountType(val label: String) {
 enum class TransactionType {
     EXPENSE,
     INCOME,
-    TRANSFER
+    TRANSFER,
+    ADJUSTMENT
 }
 
 enum class TransactionSource {
@@ -67,7 +68,9 @@ data class AccountEntity(
     val senderAliases: String = "",
     val colorHex: Long = 0xFF0E7490,
     val createdAt: Long = System.currentTimeMillis(),
-    val excludeFromTotal: Boolean = false
+    val excludeFromTotal: Boolean = false,
+    val lastReportedBalance: Double? = null,
+    val lastReportedAt: Long = 0L
 ) {
     val creditSpent: Double get() = if (type == AccountType.CREDIT_CARD) (creditLimit - balance).coerceAtLeast(0.0) else 0.0
     val creditAvailable: Double get() = if (type == AccountType.CREDIT_CARD) balance.coerceAtLeast(0.0) else balance
@@ -89,7 +92,8 @@ data class TransactionEntity(
     val linkedTransferId: Long? = null,
     val timestamp: Long = System.currentTimeMillis(),
     val photoUri: String = "",
-    val tripTag: String = ""
+    val tripTag: String = "",
+    val reportedBalance: Double? = null
 )
 
 @Entity(tableName = "commitments")
@@ -161,4 +165,17 @@ data class DebtEntity(
     val note: String = "",
     val settled: Boolean = false,
     val timestamp: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "ignored_messages")
+data class IgnoredMessageEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val timestamp: Long = System.currentTimeMillis(),
+    val source: String = "SMS",
+    val sender: String = "",
+    val packageName: String = "",
+    val rawText: String = "",
+    val reason: String = "",
+    val status: String = "new", // "new" | "converted" | "dismissed"
+    val convertedTransactionId: Long? = null
 )

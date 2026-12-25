@@ -31,29 +31,53 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.masarifi.app.MainActivity
+import com.masarifi.app.data.AppPrefs
 import com.masarifi.app.data.db.MasarifiDatabase
 import com.masarifi.app.data.model.TransactionType
+import com.masarifi.app.domain.calculateSafeToSpend
 import com.masarifi.app.ui.formatEgp
 import com.masarifi.app.ui.startOfTodayMillis
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.util.Calendar
 
 class MasarifiWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val db = MasarifiDatabase.get(context)
+        val prefs = AppPrefs(context)
+        val allTxs = db.transactionDao().getAll()
+        val allCommitments = db.commitmentDao().getAll()
         val totalBalance = db.accountDao().getAll().filter { !it.excludeFromTotal }.sumOf { it.balance }
-        val todaySpend = db.transactionDao()
-            .getSince(startOfTodayMillis())
-            .filter { it.type == TransactionType.EXPENSE }
+        val todaySpend = allTxs
+            .filter { it.timestamp >= startOfTodayMillis() && it.type == TransactionType.EXPENSE }
             .sumOf { it.amount }
+        val cal = Calendar.getInstance()
+        val paidSet = prefs.paidCommitments.first().split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        val pausedSet = prefs.pausedCommitments.first().split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        val safeToSpend = calculateSafeToSpend(
+            transactions = allTxs,
+            commitments = allCommitments,
+            year = cal.get(Calendar.YEAR),
+            monthZeroBased = cal.get(Calendar.MONTH),
+            dayOfMonth = cal.get(Calendar.DAY_OF_MONTH),
+            maxDayInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH),
+            paidCommitmentKeys = paidSet,
+            pausedCommitmentIds = pausedSet
+        )
+        val safeLabel = if (safeToSpend.isOversubscribed) {
+            "Over by ${formatEgp(safeToSpend.oversubscribedBy, showDecimals = false)}"
+        } else {
+            "Safe: ${formatEgp(safeToSpend.dailyAmount, showDecimals = false)}/day"
+        }
         val quickAddIntent = Intent(context, MainActivity::class.java).apply {
             action = ACTION_QUICK_ADD
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
 
         provideContent {
-            WidgetContent(totalBalance, todaySpend, quickAddIntent)
+            WidgetContent(totalBalance, todaySpend, safeLabel, quickAddIntent)
         }
     }
 
@@ -63,7 +87,7 @@ class MasarifiWidget : GlanceAppWidget() {
 }
 
 @Composable
-private fun WidgetContent(totalBalance: Double, todaySpend: Double, quickAddIntent: Intent) {
+private fun WidgetContent(totalBalance: Double, todaySpend: Double, safeLabel: String, quickAddIntent: Intent) {
     Row(
         modifier = GlanceModifier
             .fillMaxSize()
@@ -87,8 +111,8 @@ private fun WidgetContent(totalBalance: Double, todaySpend: Double, quickAddInte
             )
             Spacer(modifier = GlanceModifier.height(2.dp))
             Text(
-                text = "Today: ${formatEgp(todaySpend)}",
-                style = TextStyle(color = ColorProvider(Color(0xFFE0F2FE)), fontSize = 11.sp)
+                text = "$safeLabel • Today: ${formatEgp(todaySpend, showDecimals = false)}",
+                style = TextStyle(color = ColorProvider(Color(0xFFE0F2FE)), fontSize = 10.sp)
             )
         }
         Spacer(modifier = GlanceModifier.width(8.dp))

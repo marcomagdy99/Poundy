@@ -36,6 +36,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val parserRules = repo.parserRules.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val merchantRules = repo.merchantRules.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val ignoredEntries = repo.ignoredEntries.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val ignoredMessages = repo.ignoredMessages.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val lastSmsIngestAt = prefs.lastSmsIngestAt.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
+    val lastNotifIngestAt = prefs.lastNotifIngestAt.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
     val budgets = repo.budgets.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val debts = repo.debts.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -114,6 +117,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun saveIgnoredEntry(value: String, isTextPhrase: Boolean) = viewModelScope.launch { repo.saveIgnoredEntry(value, isTextPhrase) }
     fun deleteIgnoredEntry(entry: IgnoredEntryEntity) = viewModelScope.launch { repo.deleteIgnoredEntry(entry) }
+
+    fun dismissIgnoredMessage(id: Long) = viewModelScope.launch { repo.dismissIgnoredMessage(id) }
+
+    fun convertIgnoredMessage(
+        msgId: Long,
+        accountId: Long,
+        type: TransactionType,
+        amount: Double,
+        category: String,
+        merchant: String,
+        note: String
+    ) = viewModelScope.launch {
+        val txId = repo.addManualTransaction(accountId, type, amount, category, merchant, note)
+        if (txId > 0L) repo.markIgnoredMessageConverted(msgId, txId)
+    }
+
+    fun reconcileAccount(accountId: Long) = viewModelScope.launch {
+        val tx = repo.reconcileAccountToReported(accountId)
+        _statusMessage.value = if (tx != null) "Account reconciled to bank figure." else "Account already matches."
+    }
 
     fun saveBudget(category: String, limit: Double) = viewModelScope.launch { repo.saveBudget(category, limit) }
     fun deleteBudget(budget: CategoryBudgetEntity) = viewModelScope.launch { repo.deleteBudget(budget) }

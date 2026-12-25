@@ -60,11 +60,13 @@ object TransactionNotifier {
             TransactionType.EXPENSE -> "\uD83D\uDCB8 Expense • ${formatEgp(tx.amount)}"
             TransactionType.INCOME -> "\uD83D\uDCB0 Income Received • ${formatEgp(tx.amount)}"
             TransactionType.TRANSFER -> "\uD83D\uDD04 Transfer Linked • ${formatEgp(tx.amount)}"
+            TransactionType.ADJUSTMENT -> "\u2696\uFE0F Balance Adjusted • ${formatEgp(kotlin.math.abs(tx.amount))}"
         }
         val baseBody = when (tx.type) {
             TransactionType.INCOME -> "Received ${formatEgp(tx.amount)} from ${tx.merchant}"
             TransactionType.EXPENSE -> "${tx.merchant} (${tx.category})"
             TransactionType.TRANSFER -> "${tx.merchant} (excluded from spending)"
+            TransactionType.ADJUSTMENT -> tx.note.ifBlank { tx.merchant }
         }
         val body = if (!accountLabel.isNullOrBlank()) "$baseBody • $accountLabel" else baseBody
 
@@ -100,7 +102,7 @@ object TransactionNotifier {
                 builder.addAction(0, "\uD83C\uDF54 Food", foodPending)
                 builder.addAction(0, "\uD83D\uDDD1 Undo", undoPending)
             }
-            TransactionType.TRANSFER -> {
+            TransactionType.TRANSFER, TransactionType.ADJUSTMENT -> {
                 builder.addAction(0, "\uD83D\uDDD1 Undo", undoPending)
             }
         }

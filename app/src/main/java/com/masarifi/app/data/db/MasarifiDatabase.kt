@@ -15,6 +15,7 @@ import com.masarifi.app.data.model.CommitmentEntity
 import com.masarifi.app.data.model.CommitmentKind
 import com.masarifi.app.data.model.DebtEntity
 import com.masarifi.app.data.model.IgnoredEntryEntity
+import com.masarifi.app.data.model.IgnoredMessageEntity
 import com.masarifi.app.data.model.MerchantRuleEntity
 import com.masarifi.app.data.model.ParserRuleEntity
 import com.masarifi.app.data.model.TransactionEntity
@@ -41,9 +42,10 @@ class Converters {
         MerchantRuleEntity::class,
         IgnoredEntryEntity::class,
         CategoryBudgetEntity::class,
-        DebtEntity::class
+        DebtEntity::class,
+        IgnoredMessageEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -56,6 +58,7 @@ abstract class MasarifiDatabase : RoomDatabase() {
     abstract fun ignoredEntryDao(): IgnoredEntryDao
     abstract fun categoryBudgetDao(): CategoryBudgetDao
     abstract fun debtDao(): DebtDao
+    abstract fun ignoredMessageDao(): IgnoredMessageDao
 
     companion object {
         @Volatile private var instance: MasarifiDatabase? = null
@@ -88,6 +91,26 @@ abstract class MasarifiDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE accounts ADD COLUMN lastReportedBalance REAL")
+                db.execSQL("ALTER TABLE accounts ADD COLUMN lastReportedAt INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN reportedBalance REAL")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS ignored_messages (" +
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "timestamp INTEGER NOT NULL, " +
+                        "source TEXT NOT NULL, " +
+                        "sender TEXT NOT NULL, " +
+                        "packageName TEXT NOT NULL, " +
+                        "rawText TEXT NOT NULL, " +
+                        "reason TEXT NOT NULL, " +
+                        "status TEXT NOT NULL, " +
+                        "convertedTransactionId INTEGER)"
+                )
+            }
+        }
+
         fun get(context: Context): MasarifiDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -95,7 +118,7 @@ abstract class MasarifiDatabase : RoomDatabase() {
                     MasarifiDatabase::class.java,
                     "masarifi.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { instance = it }
             }

@@ -77,6 +77,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.masarifi.app.data.model.CommitmentEntity
+import com.masarifi.app.data.model.TransactionEntity
+import com.masarifi.app.domain.detectSubscriptions
 import com.masarifi.app.data.model.CommitmentKind
 import com.masarifi.app.data.model.EgyptianPresets
 import com.masarifi.app.data.model.ServicePreset
@@ -90,6 +92,7 @@ import com.masarifi.app.ui.formatMonthYear
 @Composable
 fun CommitmentsScreen(
     commitments: List<CommitmentEntity>,
+    transactions: List<TransactionEntity> = emptyList(),
     paidKeysCsv: String = "",
     pausedIdsCsv: String = "",
     onTogglePaid: (String) -> Unit = {},
@@ -266,6 +269,49 @@ fun CommitmentsScreen(
                             }
                         }
                     } else {
+                        val detectedSubs = detectSubscriptions(transactions, commitments)
+                        if (detectedSubs.isNotEmpty()) {
+                            item { SectionLabel("DETECTED SUBSCRIPTIONS") }
+                            items(detectedSubs, key = { "sub_${it.merchant}_${it.amount}" }) { sub ->
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                "Looks like monthly ${formatEgp(sub.amount, showDecimals = false)} to ${sub.merchant}",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Text(
+                                                "Seen in ${sub.distinctMonths} months around day ${sub.typicalDueDay}",
+                                                fontSize = 11.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Spacer(Modifier.width(8.dp))
+                                        Button(onClick = {
+                                            onSave(
+                                                CommitmentEntity(
+                                                    kind = CommitmentKind.SUBSCRIPTION,
+                                                    title = sub.merchant,
+                                                    amount = sub.amount,
+                                                    dueDay = sub.typicalDueDay,
+                                                    colorHex = 0xFF0E7490
+                                                )
+                                            )
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            Toast.makeText(ctx, "Tracked ${sub.merchant} ✓", Toast.LENGTH_SHORT).show()
+                                        }) { Text("Track", fontSize = 12.sp) }
+                                    }
+                                }
+                            }
+                        }
                         item { SectionLabel("MONEY GOING OUT (SOONEST DUE)") }
                         if (outgoing.isEmpty()) {
                             item { EmptyHint("Tap + to add subscriptions, installments, Gam3eya, or credit card bills.") }

@@ -12,6 +12,7 @@ import com.masarifi.app.data.model.CommitmentEntity
 import com.masarifi.app.data.model.DebtEntity
 import com.masarifi.app.data.model.EgyptianPresets
 import com.masarifi.app.data.model.IgnoredEntryEntity
+import com.masarifi.app.data.model.IgnoredMessageEntity
 import com.masarifi.app.data.model.MerchantRuleEntity
 import com.masarifi.app.data.model.ParserRuleEntity
 import com.masarifi.app.data.model.TransactionEntity
@@ -39,6 +40,8 @@ class MasarifiRepository(
     val parserRules: Flow<List<ParserRuleEntity>> = db.parserRuleDao().observeAll()
     val merchantRules: Flow<List<MerchantRuleEntity>> = db.merchantRuleDao().observeAll()
     val ignoredEntries: Flow<List<IgnoredEntryEntity>> = db.ignoredEntryDao().observeAll()
+    val ignoredMessages: Flow<List<IgnoredMessageEntity>> = db.ignoredMessageDao().observeNew()
+    fun observeMissedCountSince(since: Long): Flow<Int> = db.ignoredMessageDao().observeNewCountSince(since)
     val budgets: Flow<List<CategoryBudgetEntity>> = db.categoryBudgetDao().observeAll()
     val debts: Flow<List<DebtEntity>> = db.debtDao().observeAll()
 
@@ -92,6 +95,7 @@ class MasarifiRepository(
                         TransactionType.INCOME -> tx.amount
                         TransactionType.EXPENSE -> -tx.amount
                         TransactionType.TRANSFER -> -tx.amount
+                        TransactionType.ADJUSTMENT -> tx.amount
                     }
                 }
                 if (tx.toAccountId == account.id) net += tx.amount
@@ -134,6 +138,7 @@ class MasarifiRepository(
             when (type) {
                 TransactionType.EXPENSE -> db.accountDao().adjustBalance(accountId, -amount)
                 TransactionType.INCOME -> db.accountDao().adjustBalance(accountId, amount)
+                TransactionType.ADJUSTMENT -> db.accountDao().adjustBalance(accountId, amount)
                 TransactionType.TRANSFER -> {
                     db.accountDao().adjustBalance(accountId, -amount)
                     if (toAccountId != null) db.accountDao().adjustBalance(toAccountId, amount)
@@ -170,7 +175,7 @@ class MasarifiRepository(
             val delta = when (tx.type) {
                 TransactionType.INCOME -> tx.amount
                 TransactionType.EXPENSE -> -tx.amount
-                TransactionType.TRANSFER -> return@withTransaction tx
+                TransactionType.TRANSFER, TransactionType.ADJUSTMENT -> return@withTransaction tx
             }
             // Revert old account and apply to the new account.
             db.accountDao().adjustBalance(tx.accountId, -delta)
@@ -195,6 +200,7 @@ class MasarifiRepository(
             when (tx.type) {
                 TransactionType.EXPENSE -> db.accountDao().adjustBalance(tx.accountId, tx.amount)
                 TransactionType.INCOME -> db.accountDao().adjustBalance(tx.accountId, -tx.amount)
+                TransactionType.ADJUSTMENT -> db.accountDao().adjustBalance(tx.accountId, -tx.amount)
                 TransactionType.TRANSFER -> {
                     db.accountDao().adjustBalance(tx.accountId, tx.amount)
                     if (tx.toAccountId != null) db.accountDao().adjustBalance(tx.toAccountId, -tx.amount)
@@ -229,6 +235,39 @@ class MasarifiRepository(
     }
 
     suspend fun deleteIgnoredEntry(entry: IgnoredEntryEntity) = db.ignoredEntryDao().delete(entry)
+
+    suspend fun dismissIgnoredMessage(id: Long) = db.ignoredMessageDao().dismiss(id)
+
+    suspend fun markIgnoredMessageConverted(id: Long, txId: Long) =
+        db.ignoredMessageDao().markConverted(id, txId)
+
+    /**
+     * Feature 3: Explicitly adjusts an account balance to match its bank-reported balance by
+     * recording a visible [TransactionType.ADJUSTMENT] entry inside a single transaction.
+     */
+    suspend fun reconcileAccountToReported(accountId: Long): TransactionEntity? {
+        val created = db.withTransaction {
+            val acc = db.accountDao().getAll().firstOrNull { it.id == accountId } ?: return@withTransaction null
+            val reported = acc.lastReportedBalance ?: return@withTransaction null
+            val diff = reported - acc.balance
+            if (kotlin.math.abs(diff) < 0.01) return@withTransaction null
+            val tx = TransactionEntity(
+                accountId = accountId,
+                type = TransactionType.ADJUSTMENT,
+                amount = diff,
+                category = "Adjustment",
+                merchant = "Balance Adjustment",
+                note = "Matched bank figure ${formatEgp(reported)} (was ${formatEgp(acc.balance)})",
+                source = TransactionSource.MANUAL,
+                reportedBalance = reported
+            )
+            val id = db.transactionDao().insert(tx)
+            db.accountDao().adjustBalance(accountId, diff)
+            tx.copy(id = id)
+        }
+        if (created != null) MasarifiWidgetUpdater.refresh(context)
+        return created
+    }
 
     suspend fun saveBudget(category: String, monthlyLimit: Double) {
         val existing = db.categoryBudgetDao().getAll().firstOrNull { it.category == category }
@@ -270,7 +309,27 @@ class MasarifiRepository(
         val mRules = db.merchantRuleDao().getAll()
 
         val outcome = TransactionParser.parse(sender, body, packageName, rules, accounts, timestamp, ignored, mRules)
-        val parsed = outcome as? ParseOutcome.Matched ?: return null
+        if (outcome is ParseOutcome.Ignored) {
+            if (notify) {
+                db.ignoredMessageDao().insert(
+                    IgnoredMessageEntity(
+                        timestamp = timestamp,
+                        source = source.name,
+                        sender = sender,
+                        packageName = packageName,
+                        rawText = body.take(500),
+                        reason = outcome.reason,
+                        status = "new"
+                    )
+                )
+                db.ignoredMessageDao().pruneToLast(500)
+            }
+            return null
+        }
+        val parsed = outcome as ParseOutcome.Matched
+
+        if (source == TransactionSource.SMS) prefs.setLastSmsIngestAt(timestamp)
+        else if (source == TransactionSource.NOTIFICATION) prefs.setLastNotifIngestAt(timestamp)
 
         val dedupeSince = timestamp - DEDUPE_WINDOW_MS
         if (db.transactionDao().countByFingerprintSince(parsed.fingerprint, dedupeSince) > 0) return null
@@ -297,7 +356,8 @@ class MasarifiRepository(
                 source = source,
                 rawMessage = body.take(400),
                 fingerprint = parsed.fingerprint,
-                timestamp = timestamp
+                timestamp = timestamp,
+                reportedBalance = parsed.reportedBalance
             )
             // Insert and balance writes are one transaction: this runs from a broadcast-receiver
             // coroutine that Android can kill at any point, and a half-applied ATM transfer would
@@ -306,6 +366,9 @@ class MasarifiRepository(
                 val id = db.transactionDao().insert(tx)
                 db.accountDao().adjustBalance(targetAccountId, -parsed.amount)
                 db.accountDao().adjustBalance(cashAccount.id, parsed.amount)
+                if (parsed.reportedBalance != null) {
+                    db.accountDao().updateReportedBalance(targetAccountId, parsed.reportedBalance, timestamp)
+                }
                 id
             }
             MasarifiWidgetUpdater.refresh(context)
@@ -339,7 +402,8 @@ class MasarifiRepository(
             rawMessage = body.take(400),
             fingerprint = parsed.fingerprint,
             linkedTransferId = counter?.id,
-            timestamp = timestamp
+            timestamp = timestamp,
+            reportedBalance = parsed.reportedBalance
         )
         // Insert, balance adjustment and counter-transfer link are one transaction, same reason as
         // the ATM branch above: the receiver's coroutine can be killed between statements.
@@ -347,6 +411,9 @@ class MasarifiRepository(
             val id = db.transactionDao().insert(tx)
             val delta = if (parsed.type == TransactionType.INCOME) effectiveAmount else -effectiveAmount
             db.accountDao().adjustBalance(targetAccountId, delta)
+            if (parsed.reportedBalance != null) {
+                db.accountDao().updateReportedBalance(targetAccountId, parsed.reportedBalance, timestamp)
+            }
 
             if (counter != null) {
                 db.transactionDao().update(

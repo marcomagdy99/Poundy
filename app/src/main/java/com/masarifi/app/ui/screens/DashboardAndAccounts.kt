@@ -113,6 +113,7 @@ import androidx.compose.ui.unit.sp
 import com.masarifi.app.data.model.AccountEntity
 import com.masarifi.app.data.model.AccountType
 import com.masarifi.app.data.model.CommitmentEntity
+import com.masarifi.app.domain.calculateSafeToSpend
 import com.masarifi.app.data.model.EgyptianPresets
 import com.masarifi.app.data.model.TransactionEntity
 import com.masarifi.app.data.model.TransactionType
@@ -135,6 +136,9 @@ fun DashboardScreen(
     commitments: List<CommitmentEntity> = emptyList(),
     paidKeysCsv: String = "",
     pausedIdsCsv: String = "",
+    missedMessagesCount: Int = 0,
+    lastSmsIngestAt: Long = 0L,
+    lastNotifIngestAt: Long = 0L,
     userName: String = "",
     defaultAccountId: Long = -1L,
     openQuickAddInitially: Boolean = false,
@@ -149,6 +153,7 @@ fun DashboardScreen(
     onOpenAccounts: () -> Unit,
     onOpenBills: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenMissedMessages: () -> Unit = {},
     onAddTransaction: (Long, TransactionType, Double, String, String, String, Long?, String, String) -> Unit,
     onSaveAccount: (AccountEntity) -> Unit,
     onUpdateCategory: (Long, String) -> Unit,
@@ -164,21 +169,20 @@ fun DashboardScreen(
             .filter { it.timestamp >= todayStart && it.type == TransactionType.EXPENSE }
             .sumOf { it.amount }
     }
-    val (safeDailySpend, daysLeftInMonth) = remember(totalBalance, commitments, paidKeysCsv, pausedIdsCsv) {
+    val safeToSpend = remember(transactions, commitments, paidKeysCsv, pausedIdsCsv) {
         val cal = Calendar.getInstance()
-        val todayDay = cal.get(Calendar.DAY_OF_MONTH)
-        val maxDay = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
-        val daysLeft = (maxDay - todayDay + 1).coerceAtLeast(1)
-        val monthTag = "${cal.get(Calendar.YEAR)}-${cal.get(Calendar.MONTH) + 1}"
         val paidSet = paidKeysCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         val pausedSet = pausedIdsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-        val remainingBills = commitments.filter { c ->
-            !c.kind.isIncoming &&
-                c.id.toString() !in pausedSet &&
-                "${c.id}:$monthTag" !in paidSet
-        }.sumOf { it.amountInEgp }
-        val safePerDay = ((totalBalance - remainingBills) / daysLeft).coerceAtLeast(0.0)
-        safePerDay to daysLeft
+        calculateSafeToSpend(
+            transactions = transactions,
+            commitments = commitments,
+            year = cal.get(Calendar.YEAR),
+            monthZeroBased = cal.get(Calendar.MONTH),
+            dayOfMonth = cal.get(Calendar.DAY_OF_MONTH),
+            maxDayInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH),
+            paidCommitmentKeys = paidSet,
+            pausedCommitmentIds = pausedSet
+        )
     }
     var selectedAccountId by remember(accounts, defaultAccountId) {
         mutableStateOf(
@@ -310,6 +314,37 @@ fun DashboardScreen(
                     }
                 }
 
+                CaptureHealthBanner(
+                    lastSmsIngestAt = lastSmsIngestAt,
+                    lastNotifIngestAt = lastNotifIngestAt
+                )
+                if (missedMessagesCount > 0) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onOpenMissedMessages),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                tr(
+                                    "$missedMessagesCount message(s) not recorded — tap to review",
+                                    "$missedMessagesCount رسالة لم تُسجّل — اضغط للمراجعة",
+                                    "$missedMessagesCount Nachricht(en) nicht erfasst — tippen",
+                                    "$missedMessagesCount message(s) non enregistré(s) — voir"
+                                ),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(">", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
                 // Greeting
                 Column {
                     Text(
@@ -383,8 +418,17 @@ fun DashboardScreen(
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "${tr("Safe daily spend", "المصروف اليومي الآمن", "Sicherer Tagessatz", "Budget jour sûr")}: ${formatEgp(safeDailySpend, showDecimals = false, hidden = hideAmounts)}/${tr("day", "يوم", "Tag", "jour")} • $daysLeftInMonth ${tr("days left", "يوم متبقي", "Tage übrig", "jours restants")}",
-                            color = Color(0xFFBAE6FD),
+                            text = if (safeToSpend.isOversubscribed) {
+                                tr(
+                                    "Over budget by ${formatEgp(safeToSpend.oversubscribedBy, showDecimals = false, hidden = hideAmounts)}",
+                                    "تجاوزت الميزانية بـ ${formatEgp(safeToSpend.oversubscribedBy, showDecimals = false, hidden = hideAmounts)}",
+                                    "Überzogen um ${formatEgp(safeToSpend.oversubscribedBy, showDecimals = false, hidden = hideAmounts)}",
+                                    "Dépassé de ${formatEgp(safeToSpend.oversubscribedBy, showDecimals = false, hidden = hideAmounts)}"
+                                )
+                            } else {
+                                "${tr("Safe daily spend", "المصروف اليومي الآمن", "Sicherer Tagessatz", "Budget jour sûr")}: ${formatEgp(safeToSpend.dailyAmount, showDecimals = false, hidden = hideAmounts)}/${tr("day", "يوم", "Tag", "jour")} • ${safeToSpend.daysLeft} ${tr("days left", "يوم متبقي", "Tage übrig", "jours restants")}"
+                            },
+                            color = if (safeToSpend.isOversubscribed) Color(0xFFFCA5A5) else Color(0xFFBAE6FD),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -923,6 +967,11 @@ private fun TransactionRow(tx: TransactionEntity, accountName: String, hideAmoun
         TransactionType.EXPENSE -> Triple(ExpenseRed, "-", Icons.Outlined.ArrowUpward)
         TransactionType.INCOME -> Triple(IncomeGreen, "+", Icons.Outlined.ArrowDownward)
         TransactionType.TRANSFER -> Triple(BrandTeal, "", Icons.Outlined.SwapHoriz)
+        TransactionType.ADJUSTMENT -> Triple(
+            Color(0xFFD97706),
+            if (tx.amount >= 0) "+" else "-",
+            Icons.Outlined.Edit
+        )
     }
     Surface(
         modifier = Modifier
@@ -982,7 +1031,7 @@ private fun TransactionRow(tx: TransactionEntity, accountName: String, hideAmoun
                 }
             }
             Text(
-                if (hideAmounts) "EGP ••••" else "$prefix${formatEgp(tx.amount)}",
+                if (hideAmounts) "EGP ••••" else "$prefix${formatEgp(kotlin.math.abs(tx.amount))}",
                 color = color,
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp
@@ -1004,7 +1053,8 @@ fun AccountsScreen(
     onBack: () -> Unit,
     onSaveAccount: (AccountEntity) -> Unit,
     onDeleteAccount: (AccountEntity) -> Unit,
-    onMoveTransactionsAndDelete: (AccountEntity, AccountEntity) -> Unit = { _, _ -> }
+    onMoveTransactionsAndDelete: (AccountEntity, AccountEntity) -> Unit = { _, _ -> },
+    onReconcileAccount: (Long) -> Unit = {}
 ) {
     var editing by remember { mutableStateOf<AccountEntity?>(null) }
     var showAdd by remember { mutableStateOf(false) }
@@ -1098,6 +1148,40 @@ fun AccountsScreen(
                             }
                             Spacer(Modifier.height(10.dp))
                             Text(formatEgp(account.balance), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            val reported = account.lastReportedBalance
+                            if (reported != null && kotlin.math.abs(reported - account.balance) > 1.0) {
+                                val diff = reported - account.balance
+                                Spacer(Modifier.height(8.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = Color(0xFFD97706).copy(alpha = 0.14f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            tr(
+                                                "Recorded ${formatEgp(account.balance, showDecimals = false)}, bank said ${formatEgp(reported, showDecimals = false)} on ${formatShortDate(account.lastReportedAt)}. ${formatEgp(kotlin.math.abs(diff), showDecimals = false)} unaccounted.",
+                                                "المسجل ${formatEgp(account.balance, showDecimals = false)}، البنك قال ${formatEgp(reported, showDecimals = false)} في ${formatShortDate(account.lastReportedAt)}. فرق ${formatEgp(kotlin.math.abs(diff), showDecimals = false)}.",
+                                                "Erfasst ${formatEgp(account.balance, showDecimals = false)}, Bank meldete ${formatEgp(reported, showDecimals = false)}. Differenz ${formatEgp(kotlin.math.abs(diff), showDecimals = false)}.",
+                                                "Enregistré ${formatEgp(account.balance, showDecimals = false)}, banque ${formatEgp(reported, showDecimals = false)}. Écart ${formatEgp(kotlin.math.abs(diff), showDecimals = false)}."
+                                            ),
+                                            fontSize = 11.sp,
+                                            color = Color(0xFFD97706),
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        TextButton(
+                                            onClick = { onReconcileAccount(account.id) },
+                                            contentPadding = PaddingValues(0.dp)
+                                        ) {
+                                            Text(
+                                                tr("Accept bank figure (add Adjustment)", "اعتماد رصيد البنك (إضافة تسوية)", "Bankbetrag übernehmen", "Accepter le solde bancaire"),
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                             if (account.type == AccountType.CREDIT_CARD && account.creditLimit > 0) {
                                 val ratio = (account.creditSpent / account.creditLimit).toFloat().coerceIn(0f, 1f)
                                 Spacer(Modifier.height(8.dp))

@@ -36,6 +36,8 @@ class AppPrefs(private val context: Context) {
     private val pausedCommitmentsKey = stringPreferencesKey("paused_commitments")
     private val autoInstapayFeeKey = booleanPreferencesKey("auto_instapay_fee")
     private val appLanguageKey = stringPreferencesKey("app_language")
+    private val lastSmsIngestKey = androidx.datastore.preferences.core.longPreferencesKey("last_sms_ingest_at")
+    private val lastNotifIngestKey = androidx.datastore.preferences.core.longPreferencesKey("last_notif_ingest_at")
 
     val themeMode: Flow<ThemeMode> = context.dataStore.data.map { prefs ->
         runCatching { ThemeMode.valueOf(prefs[themeKey] ?: ThemeMode.SYSTEM.name) }
@@ -64,6 +66,8 @@ class AppPrefs(private val context: Context) {
     val pausedCommitments: Flow<String> = context.dataStore.data.map { it[pausedCommitmentsKey] ?: "" }
     val autoInstapayFee: Flow<Boolean> = context.dataStore.data.map { it[autoInstapayFeeKey] ?: false }
     val appLanguage: Flow<String> = context.dataStore.data.map { it[appLanguageKey] ?: "en" }
+    val lastSmsIngestAt: Flow<Long> = context.dataStore.data.map { it[lastSmsIngestKey] ?: 0L }
+    val lastNotifIngestAt: Flow<Long> = context.dataStore.data.map { it[lastNotifIngestKey] ?: 0L }
 
     suspend fun setThemeMode(mode: ThemeMode) { context.dataStore.edit { it[themeKey] = mode.name } }
     suspend fun setBiometricEnabled(v: Boolean) { context.dataStore.edit { it[biometricKey] = v } }
@@ -87,4 +91,6 @@ class AppPrefs(private val context: Context) {
     suspend fun setPausedCommitments(v: String) { context.dataStore.edit { it[pausedCommitmentsKey] = v } }
     suspend fun setAutoInstapayFee(v: Boolean) { context.dataStore.edit { it[autoInstapayFeeKey] = v } }
     suspend fun setAppLanguage(code: String) { context.dataStore.edit { it[appLanguageKey] = code } }
+    suspend fun setLastSmsIngestAt(ts: Long) { context.dataStore.edit { it[lastSmsIngestKey] = ts } }
+    suspend fun setLastNotifIngestAt(ts: Long) { context.dataStore.edit { it[lastNotifIngestKey] = ts } }
 }

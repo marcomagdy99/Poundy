@@ -11,6 +11,7 @@ import com.masarifi.app.data.model.CategoryBudgetEntity
 import com.masarifi.app.data.model.CommitmentEntity
 import com.masarifi.app.data.model.DebtEntity
 import com.masarifi.app.data.model.IgnoredEntryEntity
+import com.masarifi.app.data.model.IgnoredMessageEntity
 import com.masarifi.app.data.model.MerchantRuleEntity
 import com.masarifi.app.data.model.ParserRuleEntity
 import com.masarifi.app.data.model.TransactionEntity
@@ -38,6 +39,9 @@ interface AccountDao {
 
     @Query("UPDATE accounts SET balance = balance + :delta WHERE id = :id")
     suspend fun adjustBalance(id: Long, delta: Double)
+
+    @Query("UPDATE accounts SET lastReportedBalance = :reported, lastReportedAt = :at WHERE id = :id")
+    suspend fun updateReportedBalance(id: Long, reported: Double, at: Long)
 }
 
 @Dao
@@ -208,5 +212,29 @@ interface DebtDao {
     suspend fun delete(debt: DebtEntity)
 
     @Query("DELETE FROM debts")
+    suspend fun clearAll()
+}
+
+@Dao
+interface IgnoredMessageDao {
+    @Query("SELECT * FROM ignored_messages WHERE status = 'new' ORDER BY timestamp DESC")
+    fun observeNew(): Flow<List<IgnoredMessageEntity>>
+
+    @Query("SELECT COUNT(*) FROM ignored_messages WHERE status = 'new' AND timestamp >= :since")
+    fun observeNewCountSince(since: Long): Flow<Int>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(msg: IgnoredMessageEntity): Long
+
+    @Query("UPDATE ignored_messages SET status = 'converted', convertedTransactionId = :txId WHERE id = :id")
+    suspend fun markConverted(id: Long, txId: Long)
+
+    @Query("UPDATE ignored_messages SET status = 'dismissed' WHERE id = :id")
+    suspend fun dismiss(id: Long)
+
+    @Query("DELETE FROM ignored_messages WHERE id NOT IN (SELECT id FROM ignored_messages ORDER BY timestamp DESC LIMIT :keep)")
+    suspend fun pruneToLast(keep: Int = 500)
+
+    @Query("DELETE FROM ignored_messages")
     suspend fun clearAll()
 }
