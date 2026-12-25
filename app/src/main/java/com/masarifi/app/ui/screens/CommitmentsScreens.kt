@@ -76,6 +76,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.masarifi.app.domain.parseMoneyToPiasters
+import com.masarifi.app.domain.roundToPiasters
+import com.masarifi.app.domain.toMoneyInputText
 import com.masarifi.app.data.model.CommitmentEntity
 import com.masarifi.app.data.model.TransactionEntity
 import com.masarifi.app.domain.detectSubscriptions
@@ -241,7 +244,7 @@ fun CommitmentsScreen(
                             }
                         }
                         val monthlyOutBurn = activeOut.sumOf { monthlyEquivalentEgp(it) }
-                        val yearlyOutBurn = monthlyOutBurn * 12.0
+                        val yearlyOutBurn = monthlyOutBurn * 12L
                         val monthlyInBurn = incoming.filter { it.id.toString() !in pausedSet }.sumOf { monthlyEquivalentEgp(it) }
                         Spacer(Modifier.height(4.dp))
                         Text(
@@ -556,7 +559,7 @@ private fun AddGam3eyaScreen(
         Spacer(Modifier.weight(1f))
         Button(
             onClick = {
-                val share = shareText.toDoubleOrNull() ?: return@Button
+                val share = parseMoneyToPiasters(shareText) ?: return@Button
                 onSave(
                     CommitmentEntity(
                         kind = CommitmentKind.GAM3EYA,
@@ -626,7 +629,7 @@ private fun SimpleCommitmentDialog(
         confirmLabel = "Save",
         onDismiss = onDismiss,
         onConfirm = {
-            val rawAmount = amountText.toDoubleOrNull() ?: return@FullScreenFormDialog
+            val rawAmount = parseMoneyToPiasters(amountText) ?: return@FullScreenFormDialog
             val annualRate = rateText.toDoubleOrNull() ?: 0.0
             val amount = if (kind == CommitmentKind.BANK_CERTIFICATE && annualRate > 0.0) {
                 val divisor = when (cycle) {
@@ -635,7 +638,7 @@ private fun SimpleCommitmentDialog(
                     "YEARLY" -> 1.0
                     else -> 12.0
                 }
-                rawAmount * (annualRate / 100.0) / divisor
+                roundToPiasters(rawAmount / 100.0 * (annualRate / 100.0) / divisor)
             } else rawAmount
             val dueDay = (dueDayText.toIntOrNull() ?: 1).coerceIn(1, 28)
             val rate = if (currency == "EGP") 1.0 else (fxRateText.toDoubleOrNull() ?: 1.0)
@@ -744,7 +747,7 @@ private fun SimpleCommitmentDialog(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            val principal = amountText.toDoubleOrNull() ?: 0.0
+            val principal = parseMoneyToPiasters(amountText) ?: 0L
             val annualRate = rateText.toDoubleOrNull() ?: 0.0
             val divisor = when (cycle) {
                 "WEEKLY" -> 52.0
@@ -754,7 +757,7 @@ private fun SimpleCommitmentDialog(
             }
             if (principal > 0 && annualRate > 0) {
                 Text(
-                    "Payout per ${cycle.lowercase()}: ${formatEgp(principal * (annualRate / 100.0) / divisor)}",
+                    "Payout per ${cycle.lowercase()}: ${formatEgp(roundToPiasters(principal / 100.0 * (annualRate / 100.0) / divisor))}",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = IncomeGreen
@@ -821,7 +824,7 @@ private fun CommitmentCard(
                     )
                 }
                 Text(
-                    if (c.currency == "EGP") formatEgp(c.amount) else "${formatEgp(c.amountInEgp)} (${c.amount} ${c.currency})",
+                    if (c.currency == "EGP") formatEgp(c.amount) else "${formatEgp(c.amountInEgp)} (${c.amount.toMoneyInputText()} ${c.currency})",
                     fontWeight = FontWeight.Bold,
                     color = when {
                         isPaused -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -850,10 +853,10 @@ private fun CommitmentCard(
     }
 }
 
-private fun monthlyEquivalentEgp(c: CommitmentEntity): Double = when (c.billingCycle.uppercase()) {
-    "WEEKLY" -> c.amountInEgp * 4.333
-    "QUARTERLY" -> c.amountInEgp / 3.0
-    "YEARLY" -> c.amountInEgp / 12.0
+private fun monthlyEquivalentEgp(c: CommitmentEntity): Long = when (c.billingCycle.uppercase()) {
+    "WEEKLY" -> roundToPiasters(c.amountInEgp / 100.0 * 4.333)
+    "QUARTERLY" -> roundToPiasters(c.amountInEgp / 100.0 / 3.0)
+    "YEARLY" -> roundToPiasters(c.amountInEgp / 100.0 / 12.0)
     else -> c.amountInEgp
 }
 

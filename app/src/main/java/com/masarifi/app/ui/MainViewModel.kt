@@ -96,7 +96,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun addTransaction(
         accountId: Long,
         type: TransactionType,
-        amount: Double,
+        amount: Long,
         category: String,
         merchant: String,
         note: String = "",
@@ -136,7 +136,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         msgId: Long,
         accountId: Long,
         type: TransactionType,
-        amount: Double,
+        amount: Long,
         category: String,
         merchant: String,
         note: String
@@ -150,7 +150,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _statusMessage.value = if (tx != null) "Account reconciled to bank figure." else "Account already matches."
     }
 
-    fun saveBudget(category: String, limit: Double) = viewModelScope.launch { repo.saveBudget(category, limit) }
+    fun saveBudget(category: String, limit: Long) = viewModelScope.launch { repo.saveBudget(category, limit) }
     fun deleteBudget(budget: CategoryBudgetEntity) = viewModelScope.launch { repo.deleteBudget(budget) }
 
     fun saveDebt(debt: DebtEntity) = viewModelScope.launch { repo.saveDebt(debt) }

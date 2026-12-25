@@ -82,13 +82,13 @@ fun MasarifiTheme(themeMode: ThemeMode, content: @Composable () -> Unit) {
     )
 }
 
-fun formatEgp(amount: Double, showDecimals: Boolean = true, hidden: Boolean = false): String {
+fun formatEgp(amountPiasters: Long, showDecimals: Boolean = true, hidden: Boolean = false): String {
     if (hidden) return "EGP ••••"
     val formatter = NumberFormat.getNumberInstance(Locale.US).apply {
-        minimumFractionDigits = if (showDecimals && amount % 1.0 != 0.0) 2 else 0
+        minimumFractionDigits = if (showDecimals && amountPiasters % 100L != 0L) 2 else 0
         maximumFractionDigits = if (showDecimals) 2 else 0
     }
-    return "EGP ${formatter.format(amount)}"
+    return "EGP ${formatter.format(amountPiasters / 100.0)}"
 }
 
 fun formatShortDate(millis: Long): String =

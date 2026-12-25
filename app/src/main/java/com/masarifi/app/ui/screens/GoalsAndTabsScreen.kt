@@ -42,6 +42,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.masarifi.app.domain.parseMoneyToPiasters
+import com.masarifi.app.domain.toPiasters
 import com.masarifi.app.ui.ExpenseRed
 import com.masarifi.app.ui.IncomeGreen
 import com.masarifi.app.ui.formatEgp
@@ -52,15 +54,15 @@ import org.json.JSONObject
 data class SavingsGoal(
     val id: Long = System.currentTimeMillis(),
     val title: String,
-    val targetAmount: Double,
-    val savedAmount: Double = 0.0,
+    val targetAmount: Long,
+    val savedAmount: Long = 0L,
     val targetDate: String = ""
 )
 
 data class StoreTab(
     val id: Long = System.currentTimeMillis(),
     val shopName: String,
-    val owedAmount: Double = 0.0,
+    val owedAmount: Long = 0L,
     val note: String = ""
 )
 
@@ -69,7 +71,7 @@ private fun encodeGoals(list: List<SavingsGoal>): String {
     list.forEach { g ->
         arr.put(JSONObject().apply {
             put("id", g.id); put("title", g.title)
-            put("target", g.targetAmount); put("saved", g.savedAmount)
+            put("targetMinor", g.targetAmount); put("savedMinor", g.savedAmount)
             put("date", g.targetDate)
         })
     }
@@ -84,8 +86,8 @@ private fun decodeGoals(raw: String): List<SavingsGoal> = runCatching {
         SavingsGoal(
             id = o.optLong("id", i.toLong()),
             title = o.optString("title", "Goal"),
-            targetAmount = o.optDouble("target", 0.0),
-            savedAmount = o.optDouble("saved", 0.0),
+            targetAmount = if (o.has("targetMinor")) o.optLong("targetMinor", 0L) else o.optDouble("target", 0.0).toPiasters(),
+            savedAmount = if (o.has("savedMinor")) o.optLong("savedMinor", 0L) else o.optDouble("saved", 0.0).toPiasters(),
             targetDate = o.optString("date", "")
         )
     }
@@ -96,7 +98,7 @@ private fun encodeTabs(list: List<StoreTab>): String {
     list.forEach { t ->
         arr.put(JSONObject().apply {
             put("id", t.id); put("shop", t.shopName)
-            put("owed", t.owedAmount); put("note", t.note)
+            put("owedMinor", t.owedAmount); put("note", t.note)
         })
     }
     return arr.toString()
@@ -110,7 +112,7 @@ private fun decodeTabs(raw: String): List<StoreTab> = runCatching {
         StoreTab(
             id = o.optLong("id", i.toLong()),
             shopName = o.optString("shop", "Shop"),
-            owedAmount = o.optDouble("owed", 0.0),
+            owedAmount = if (o.has("owedMinor")) o.optLong("owedMinor", 0L) else o.optDouble("owed", 0.0).toPiasters(),
             note = o.optString("note", "")
         )
     }
@@ -181,7 +183,7 @@ fun GoalsAndTabsScreen(
                 }
             } else {
                 items(goals, key = { it.id }) { goal ->
-                    val ratio = if (goal.targetAmount > 0.0) (goal.savedAmount / goal.targetAmount).toFloat().coerceIn(0f, 1f) else 0f
+                    val ratio = if (goal.targetAmount > 0L) (goal.savedAmount.toDouble() / goal.targetAmount.toDouble()).toFloat().coerceIn(0f, 1f) else 0f
                     val pct = (ratio * 100).toInt()
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -221,7 +223,7 @@ fun GoalsAndTabsScreen(
             }
         } else {
             val totalOwed = tabs.sumOf { it.owedAmount }
-            if (totalOwed > 0.0) {
+            if (totalOwed > 0L) {
                 item {
                     Card(colors = CardDefaults.cardColors(containerColor = ExpenseRed.copy(alpha = 0.12f))) {
                         Text(
@@ -257,7 +259,7 @@ fun GoalsAndTabsScreen(
                                 Text(
                                     formatEgp(tab.owedAmount),
                                     fontWeight = FontWeight.Bold,
-                                    color = if (tab.owedAmount > 0.0) ExpenseRed else IncomeGreen
+                                    color = if (tab.owedAmount > 0L) ExpenseRed else IncomeGreen
                                 )
                                 IconButton(onClick = { onSaveStoreTabsJson(encodeTabs(tabs.filterNot { it.id == tab.id })) }) {
                                     Icon(Icons.Outlined.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -267,10 +269,10 @@ fun GoalsAndTabsScreen(
                                 Button(onClick = { chargeTabFor = tab }, modifier = Modifier.weight(1f)) {
                                     Text(tr("+ Add item", "+ إضافة", "+ Hinzufügen", "+ Ajouter"), fontSize = 12.sp)
                                 }
-                                if (tab.owedAmount > 0.0) {
+                                if (tab.owedAmount > 0L) {
                                     OutlinedButton(
                                         onClick = {
-                                            val next = tabs.map { if (it.id == tab.id) it.copy(owedAmount = 0.0) else it }
+                                            val next = tabs.map { if (it.id == tab.id) it.copy(owedAmount = 0L) else it }
                                             onSaveStoreTabsJson(encodeTabs(next))
                                         },
                                         modifier = Modifier.weight(1f)
@@ -296,9 +298,9 @@ fun GoalsAndTabsScreen(
             confirmLabel = tr("Save Goal", "حفظ الهدف", "Speichern", "Enregistrer"),
             onDismiss = { showAddGoal = false },
             onConfirm = {
-                val t = target.toDoubleOrNull() ?: return@FullScreenFormDialog
-                if (title.isBlank() || t <= 0.0) return@FullScreenFormDialog
-                onSaveGoalsJson(encodeGoals(goals + SavingsGoal(title = title.trim(), targetAmount = t, savedAmount = saved.toDoubleOrNull() ?: 0.0, targetDate = date.trim())))
+                val t = parseMoneyToPiasters(target) ?: return@FullScreenFormDialog
+                if (title.isBlank() || t <= 0L) return@FullScreenFormDialog
+                onSaveGoalsJson(encodeGoals(goals + SavingsGoal(title = title.trim(), targetAmount = t, savedAmount = parseMoneyToPiasters(saved) ?: 0L, targetDate = date.trim())))
                 showAddGoal = false
             }
         ) {
@@ -316,8 +318,8 @@ fun GoalsAndTabsScreen(
             confirmLabel = "Add to Goal",
             onDismiss = { addFundsFor = null },
             onConfirm = {
-                val a = amount.toDoubleOrNull() ?: return@FullScreenFormDialog
-                if (a <= 0.0) return@FullScreenFormDialog
+                val a = parseMoneyToPiasters(amount) ?: return@FullScreenFormDialog
+                if (a <= 0L) return@FullScreenFormDialog
                 val next = goals.map { if (it.id == goal.id) it.copy(savedAmount = it.savedAmount + a) else it }
                 onSaveGoalsJson(encodeGoals(next))
                 addFundsFor = null
@@ -337,7 +339,7 @@ fun GoalsAndTabsScreen(
             onDismiss = { showAddTab = false },
             onConfirm = {
                 if (shop.isBlank()) return@FullScreenFormDialog
-                onSaveStoreTabsJson(encodeTabs(tabs + StoreTab(shopName = shop.trim(), owedAmount = owed.toDoubleOrNull() ?: 0.0, note = note.trim())))
+                onSaveStoreTabsJson(encodeTabs(tabs + StoreTab(shopName = shop.trim(), owedAmount = parseMoneyToPiasters(owed) ?: 0L, note = note.trim())))
                 showAddTab = false
             }
         ) {
@@ -354,8 +356,8 @@ fun GoalsAndTabsScreen(
             confirmLabel = "Add to Tab",
             onDismiss = { chargeTabFor = null },
             onConfirm = {
-                val a = amount.toDoubleOrNull() ?: return@FullScreenFormDialog
-                if (a <= 0.0) return@FullScreenFormDialog
+                val a = parseMoneyToPiasters(amount) ?: return@FullScreenFormDialog
+                if (a <= 0L) return@FullScreenFormDialog
                 val next = tabs.map { if (it.id == tab.id) it.copy(owedAmount = it.owedAmount + a) else it }
                 onSaveStoreTabsJson(encodeTabs(next))
                 chargeTabFor = null

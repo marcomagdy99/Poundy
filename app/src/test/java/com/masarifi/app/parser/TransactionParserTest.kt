@@ -15,8 +15,8 @@ import org.junit.Test
 class TransactionParserTest {
     private val rules = EgyptianPresets.defaultRules()
     private val accounts = listOf(
-        AccountEntity(id = 1, name = "CIB Debit", bankKey = "cib", type = AccountType.BANK, balance = 10000.0, last4 = "1234", senderAliases = "CIB"),
-        AccountEntity(id = 2, name = "Telda", bankKey = "telda", type = AccountType.PREPAID, balance = 2000.0, last4 = "5678", senderAliases = "Telda")
+        AccountEntity(id = 1, name = "CIB Debit", bankKey = "cib", type = AccountType.BANK, balance = 1000000L, last4 = "1234", senderAliases = "CIB"),
+        AccountEntity(id = 2, name = "Telda", bankKey = "telda", type = AccountType.PREPAID, balance = 200000L, last4 = "5678", senderAliases = "Telda")
     )
 
     @Test
@@ -56,7 +56,7 @@ class TransactionParserTest {
         assertTrue(result is ParseOutcome.Matched)
         val matched = result as ParseOutcome.Matched
         assertEquals(TransactionType.EXPENSE, matched.type)
-        assertEquals(1250.50, matched.amount, 0.001)
+        assertEquals(125050L, matched.amount)
         assertEquals("1234", matched.last4)
         assertEquals(1L, matched.matchedAccountId)
         assertEquals("Food", matched.category)
@@ -74,7 +74,7 @@ class TransactionParserTest {
         assertTrue(result is ParseOutcome.Matched)
         val matched = result as ParseOutcome.Matched
         assertEquals(TransactionType.INCOME, matched.type)
-        assertEquals(5000.0, matched.amount, 0.001)
+        assertEquals(500000L, matched.amount)
     }
 
     @Test
@@ -92,7 +92,7 @@ class TransactionParserTest {
             name = "Vodafone Cash",
             bankKey = "vfcash",
             type = AccountType.MOBILE_WALLET,
-            balance = 658.29,
+            balance = 65829L,
             last4 = "1475",
             senderAliases = "VF-Cash,VodafoneCash,Vodafone,فودافون كاش"
         )
@@ -113,7 +113,7 @@ class TransactionParserTest {
         assertTrue("Arabic debit SMS must not be dropped as a promo: $res", res is ParseOutcome.Matched)
         val matched = res as ParseOutcome.Matched
         assertEquals(TransactionType.EXPENSE, matched.type)
-        assertEquals(150.0, matched.amount, 0.001)
+        assertEquals(15000L, matched.amount)
         assertEquals("Ahmed Mohamed", matched.merchant)
         assertEquals(3L, matched.matchedAccountId)
         assertEquals("1475", matched.last4)
@@ -131,7 +131,7 @@ class TransactionParserTest {
         assertTrue("Arabic debit SMS must not be dropped as a promo: $res", res is ParseOutcome.Matched)
         val matched = res as ParseOutcome.Matched
         assertEquals(TransactionType.EXPENSE, matched.type)
-        assertEquals(250.0, matched.amount, 0.001)
+        assertEquals(25000L, matched.amount)
         assertEquals("Groceries", matched.category)
     }
 
@@ -158,7 +158,7 @@ class TransactionParserTest {
             id = 10,
             accountId = 1,
             type = TransactionType.EXPENSE,
-            amount = 1500.0,
+            amount = 150000L,
             category = "Other",
             merchant = "InstaPay",
             timestamp = 1_700_000_000_000L
@@ -212,7 +212,7 @@ class TransactionParserTest {
             accounts = accounts
         ) as ParseOutcome.Matched
         assertEquals(TransactionType.EXPENSE, res.type)
-        assertEquals(1250.0, res.amount, 0.001)
+        assertEquals(125000L, res.amount)
         assertEquals("TALABAT", res.merchant)
         assertEquals("1234", res.last4)
         assertEquals("Food", res.category)
@@ -228,7 +228,7 @@ class TransactionParserTest {
             accounts = accounts
         ) as ParseOutcome.Matched
         assertEquals(TransactionType.INCOME, res.type)
-        assertEquals(2500.0, res.amount, 0.001)
+        assertEquals(250000L, res.amount)
         assertEquals("Ahmed Ali", res.merchant)
     }
 
@@ -239,7 +239,7 @@ class TransactionParserTest {
             name = "Vodafone Cash",
             bankKey = "vfcash",
             type = AccountType.MOBILE_WALLET,
-            balance = 59.29,
+            balance = 5929L,
             last4 = "1475",
             senderAliases = "VF-Cash,VodafoneCash,Vodafone,فودافون كاش"
         )
@@ -258,7 +258,7 @@ class TransactionParserTest {
             accounts = vfAccounts
         ) as ParseOutcome.Matched
         assertEquals(TransactionType.INCOME, res.type)
-        assertEquals(599.0, res.amount, 0.001)
+        assertEquals(59900L, res.amount)
         assertEquals("Haba A Abouelela", res.merchant)
         assertEquals(3L, res.matchedAccountId)
         assertEquals("1475", res.last4)
@@ -271,7 +271,7 @@ class TransactionParserTest {
             name = "Vodafone Cash",
             bankKey = "vfcash",
             type = AccountType.MOBILE_WALLET,
-            balance = 59.29,
+            balance = 5929L,
             last4 = "1475",
             senderAliases = "VF-Cash,VodafoneCash,Vodafone,Ana Vodafone,فودافون كاش"
         )
@@ -284,7 +284,7 @@ class TransactionParserTest {
             accounts = vfAccounts
         ) as ParseOutcome.Matched
         assertEquals(TransactionType.INCOME, res.type)
-        assertEquals(599.0, res.amount, 0.001)
+        assertEquals(59900L, res.amount)
         assertEquals("Haba A Abouelela", res.merchant)
         assertEquals(3L, res.matchedAccountId)
     }

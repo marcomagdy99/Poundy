@@ -18,6 +18,7 @@ import com.masarifi.app.data.model.ParserRuleEntity
 import com.masarifi.app.data.model.TransactionEntity
 import com.masarifi.app.data.model.TransactionSource
 import com.masarifi.app.data.model.TransactionType
+import com.masarifi.app.domain.toPiasters
 import com.masarifi.app.parser.ParseOutcome
 import com.masarifi.app.parser.TransactionParser
 import com.masarifi.app.receiver.TransactionNotifier
@@ -57,7 +58,7 @@ class MasarifiRepository(
                     name = "Cash",
                     bankKey = "cash",
                     type = AccountType.CASH,
-                    balance = 0.0,
+                    balance = 0L,
                     colorHex = 0xFF0F766E
                 )
             )
@@ -88,7 +89,7 @@ class MasarifiRepository(
         db.withTransaction {
             val moved = db.transactionDao().getAll()
                 .filter { it.accountId == account.id || it.toAccountId == account.id }
-            var net = 0.0
+            var net = 0L
             moved.forEach { tx ->
                 if (tx.accountId == account.id) {
                     net += when (tx.type) {
@@ -102,7 +103,7 @@ class MasarifiRepository(
             }
             db.transactionDao().reassignAccount(account.id, target.id)
             db.transactionDao().reassignDestination(account.id, target.id)
-            if (net != 0.0) db.accountDao().adjustBalance(target.id, net)
+            if (net != 0L) db.accountDao().adjustBalance(target.id, net)
         }
         MasarifiWidgetUpdater.refresh(context)
     }
@@ -110,7 +111,7 @@ class MasarifiRepository(
     suspend fun addManualTransaction(
         accountId: Long,
         type: TransactionType,
-        amount: Double,
+        amount: Long,
         category: String,
         merchant: String,
         note: String = "",
@@ -119,7 +120,7 @@ class MasarifiRepository(
         photoUri: String = "",
         tripTag: String = ""
     ): Long {
-        if (amount <= 0.0) return -1L
+        if (amount <= 0L) return -1L
         val tx = TransactionEntity(
             accountId = accountId,
             toAccountId = toAccountId,
@@ -250,7 +251,7 @@ class MasarifiRepository(
             val acc = db.accountDao().getAll().firstOrNull { it.id == accountId } ?: return@withTransaction null
             val reported = acc.lastReportedBalance ?: return@withTransaction null
             val diff = reported - acc.balance
-            if (kotlin.math.abs(diff) < 0.01) return@withTransaction null
+            if (diff == 0L) return@withTransaction null
             val tx = TransactionEntity(
                 accountId = accountId,
                 type = TransactionType.ADJUSTMENT,
@@ -269,10 +270,10 @@ class MasarifiRepository(
         return created
     }
 
-    suspend fun saveBudget(category: String, monthlyLimit: Double) {
+    suspend fun saveBudget(category: String, monthlyLimit: Long) {
         val existing = db.categoryBudgetDao().getAll().firstOrNull { it.category == category }
         if (existing != null) db.categoryBudgetDao().delete(existing)
-        if (monthlyLimit > 0) db.categoryBudgetDao().insert(CategoryBudgetEntity(category = category, monthlyLimit = monthlyLimit))
+        if (monthlyLimit > 0L) db.categoryBudgetDao().insert(CategoryBudgetEntity(category = category, monthlyLimit = monthlyLimit))
     }
 
     suspend fun deleteBudget(budget: CategoryBudgetEntity) = db.categoryBudgetDao().delete(budget)
@@ -442,7 +443,7 @@ class MasarifiRepository(
                 body.contains("instapay", ignoreCase = true) ||
                 packageName.equals("com.egyptianbanks.instapay", ignoreCase = true))
         val effectiveAmount = if (isInstapayOut && prefs.autoInstapayFee.first()) {
-            parsed.amount + (parsed.amount * 0.001).coerceAtMost(20.0)
+            parsed.amount + ((parsed.amount + 500L) / 1000L).coerceAtMost(2000L) // 0.1% fee, capped at EGP 20
         } else {
             parsed.amount
         }
@@ -522,7 +523,7 @@ class MasarifiRepository(
             val spent = db.transactionDao().getSince(monthStart)
                 .filter { it.type == TransactionType.EXPENSE && it.category.equals(tx.category, ignoreCase = true) }
                 .sumOf { it.amount }
-            val ratio = spent / budget.monthlyLimit
+            val ratio = spent.toDouble() / budget.monthlyLimit.toDouble()
             if (ratio >= 1.0) {
                 TransactionNotifier.showAlert(
                     context,
@@ -553,7 +554,7 @@ class MasarifiRepository(
             !c.kind.isIncoming &&
                 (tx.merchant.contains(c.title, ignoreCase = true) || c.title.contains(tx.merchant, ignoreCase = true))
         }
-        if (matchingBill != null && tx.amount > matchingBill.amountInEgp * 1.05) {
+        if (matchingBill != null && tx.amount * 100L > matchingBill.amountInEgp * 105L) {
             TransactionNotifier.showAlert(
                 context,
                 9004,
@@ -635,7 +636,7 @@ class MasarifiRepository(
             }
         }
         prefs.restoreBackupPrefs(data.prefs)
-        // Schema 2 restores exactly what was backed up, including an intentionally
+        // Schema 2/3 restores exactly what was backed up, including an intentionally
         // trimmed parser-rule set, so defaults are only seeded for old backups or
         // a backup with no accounts at all.
         if (data.schemaVersion < 2 || data.accounts.isEmpty()) seedDefaultsIfNeeded()
@@ -668,13 +669,14 @@ class MasarifiRepository(
         db.transactionDao().getAll().forEach { t ->
             txArr.put(JSONObject().apply {
                 put("type", t.type.name)
-                put("amount", t.amount)
+                put("amountMinor", t.amount)
                 put("category", t.category)
                 put("merchant", t.merchant)
                 put("note", "[$label] ${t.note}".trim())
                 put("timestamp", t.timestamp)
             })
         }
+        root.put("householdSchema", 2) // amounts are integer piasters in amountMinor
         root.put("householdMember", label)
         root.put("transactions", txArr)
         return root.toString(2)
@@ -694,9 +696,11 @@ class MasarifiRepository(
         for (i in 0 until txArr.length()) {
             val o = txArr.getJSONObject(i)
             val ts = o.optLong("timestamp", System.currentTimeMillis())
-            val amt = o.optDouble("amount", 0.0)
+            // Household schema 2 carries amountMinor piasters; older files carry decimal pounds.
+            val amt = if (o.has("amountMinor")) o.optLong("amountMinor", 0L)
+                else o.optDouble("amount", 0.0).toPiasters()
             val merchant = o.optString("merchant", member)
-            if (amt <= 0.0 || "$ts:$amt:$merchant" in existingSet) continue
+            if (amt <= 0L || "$ts:$amt:$merchant" in existingSet) continue
             db.transactionDao().insert(
                 TransactionEntity(
                     accountId = targetAccId,

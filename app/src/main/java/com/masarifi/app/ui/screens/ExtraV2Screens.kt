@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.masarifi.app.domain.parseMoneyToPiasters
 import com.masarifi.app.data.model.CategoryBudgetEntity
 import com.masarifi.app.data.model.DebtEntity
 import com.masarifi.app.data.model.EgyptianPresets
@@ -347,7 +348,7 @@ fun BudgetsAndDebtsScreen(
     transactions: List<TransactionEntity>,
     monthStartDay: Int,
     hideAmounts: Boolean,
-    onSaveBudget: (String, Double) -> Unit,
+    onSaveBudget: (String, Long) -> Unit,
     onDeleteBudget: (CategoryBudgetEntity) -> Unit,
     onSaveDebt: (DebtEntity) -> Unit,
     onDeleteDebt: (DebtEntity) -> Unit,
@@ -374,7 +375,7 @@ fun BudgetsAndDebtsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(value = budgetLimit, onValueChange = { budgetLimit = it }, label = { Text("Limit (EGP)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
                         Button(onClick = {
-                            val lim = budgetLimit.toDoubleOrNull() ?: return@Button
+                            val lim = parseMoneyToPiasters(budgetLimit) ?: return@Button
                             onSaveBudget(budgetCat, lim)
                             budgetLimit = ""
                         }) { Text("Set") }
@@ -386,7 +387,7 @@ fun BudgetsAndDebtsScreen(
             val spent = transactions.filter {
                 it.timestamp >= cycleStart && it.type == TransactionType.EXPENSE && it.category.equals(b.category, ignoreCase = true)
             }.sumOf { it.amount }
-            val ratio = (spent / b.monthlyLimit).toFloat().coerceIn(0f, 1f)
+            val ratio = (if (b.monthlyLimit > 0L) (spent.toDouble() / b.monthlyLimit.toDouble()).toFloat() else 0f).coerceIn(0f, 1f)
             Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -411,7 +412,7 @@ fun BudgetsAndDebtsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(value = debtAmt, onValueChange = { debtAmt = it }, label = { Text("Amount (EGP)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
                         Button(onClick = {
-                            val amt = debtAmt.toDoubleOrNull() ?: return@Button
+                            val amt = parseMoneyToPiasters(debtAmt) ?: return@Button
                             if (person.isBlank()) return@Button
                             onSaveDebt(DebtEntity(personName = person.trim(), amount = amt, isOwedToMe = owedToMe))
                             person = ""; debtAmt = ""

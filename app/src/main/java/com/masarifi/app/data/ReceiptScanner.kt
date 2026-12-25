@@ -5,11 +5,12 @@ import android.net.Uri
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.masarifi.app.domain.parseMoneyToPiasters
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
 
 data class ScannedReceipt(
-    val amount: Double?,
+    val amount: Long?,
     val merchant: String,
     val rawText: String
 )
@@ -37,10 +38,10 @@ object ReceiptScanner {
 
         val totalFromKeyword = lines.reversed().firstNotNullOfOrNull { line ->
             totalLineRegex.find(line)?.groupValues?.getOrNull(1)
-                ?.replace(",", "")?.toDoubleOrNull()
+                ?.let { parseMoneyToPiasters(it) }
         }
         val fallbackMax = anyAmountRegex.findAll(text)
-            .mapNotNull { it.groupValues[1].replace(",", "").toDoubleOrNull() }
+            .mapNotNull { parseMoneyToPiasters(it.groupValues[1]) }
             .maxOrNull()
 
         return ScannedReceipt(

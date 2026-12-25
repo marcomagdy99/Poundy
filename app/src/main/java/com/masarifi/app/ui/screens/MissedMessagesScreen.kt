@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.masarifi.app.domain.parseMoneyToPiasters
 import com.masarifi.app.data.model.AccountEntity
 import com.masarifi.app.data.model.EgyptianPresets
 import com.masarifi.app.data.model.IgnoredMessageEntity
@@ -70,7 +71,7 @@ import com.masarifi.app.ui.tr
 fun MissedMessagesScreen(
     messages: List<IgnoredMessageEntity>,
     accounts: List<AccountEntity>,
-    onConvert: (Long, Long, TransactionType, Double, String, String, String) -> Unit,
+    onConvert: (Long, Long, TransactionType, Long, String, String, String) -> Unit,
     onDismiss: (Long) -> Unit,
     onCreateRule: (String) -> Unit = {},
     onBack: () -> Unit
@@ -194,8 +195,8 @@ fun MissedMessagesScreen(
             confirmLabel = tr("Save", "حفظ", "Speichern", "Enregistrer"),
             onDismiss = { converting = null },
             onConfirm = {
-                val amt = amountText.toDoubleOrNull() ?: return@FullScreenFormDialog
-                if (amt <= 0.0 || accountId == 0L) return@FullScreenFormDialog
+                val amt = parseMoneyToPiasters(amountText) ?: return@FullScreenFormDialog
+                if (amt <= 0L || accountId == 0L) return@FullScreenFormDialog
                 onConvert(msg.id, accountId, type, amt, category, merchant, note)
                 converting = null
             }

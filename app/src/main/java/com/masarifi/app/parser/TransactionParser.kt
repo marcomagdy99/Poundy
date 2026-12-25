@@ -7,13 +7,13 @@ import com.masarifi.app.data.model.MerchantRuleEntity
 import com.masarifi.app.data.model.ParserRuleEntity
 import com.masarifi.app.data.model.TransactionEntity
 import com.masarifi.app.data.model.TransactionType
+import com.masarifi.app.domain.parseMoneyToPiasters
 import java.util.Locale
-import kotlin.math.abs
 
 sealed class ParseOutcome {
     data class Matched(
         val type: TransactionType,
-        val amount: Double,
+        val amount: Long,
         val bankName: String,
         val merchant: String,
         val category: String,
@@ -22,7 +22,7 @@ sealed class ParseOutcome {
         val matchedAccountName: String?,
         val fingerprint: String,
         val isAtmWithdrawal: Boolean = false,
-        val reportedBalance: Double? = null
+        val reportedBalance: Long? = null
     ) : ParseOutcome()
 
     data class Ignored(val reason: String) : ParseOutcome()
@@ -197,8 +197,8 @@ object TransactionParser {
         // Try structured Egyptian bank templates first for sharper amount/merchant/card extraction.
         val tplHit = egyptTemplates.firstNotNullOfOrNull { tpl ->
             val m = tpl.regex.find(text) ?: return@firstNotNullOfOrNull null
-            val amt = m.groupValues.getOrNull(tpl.amountGroup)?.replace(",", "")?.toDoubleOrNull()
-                ?.takeIf { it > 0.0 } ?: return@firstNotNullOfOrNull null
+            val amt = m.groupValues.getOrNull(tpl.amountGroup)?.let { parseMoneyToPiasters(it) }
+                ?.takeIf { it > 0L } ?: return@firstNotNullOfOrNull null
             Triple(tpl, m, amt)
         }
 
@@ -214,7 +214,7 @@ object TransactionParser {
         }
 
         val type: TransactionType
-        val amount: Double
+        val amount: Long
         val last4: String?
         val bankName = matchedRule?.bankName ?: sender.ifBlank { tplHit?.first?.bankHint ?: "Unknown Bank" }
         val merchant: String
@@ -259,7 +259,7 @@ object TransactionParser {
 
             amount = extractAmount(text)
                 ?: return ParseOutcome.Ignored("Could not find an EGP amount")
-            if (amount <= 0.0) return ParseOutcome.Ignored("Amount must be positive")
+            if (amount <= 0L) return ParseOutcome.Ignored("Amount must be positive")
 
             last4 = detectedDigits?.takeLast(4)
             merchant = extractMerchant(text, bankName)
@@ -281,7 +281,7 @@ object TransactionParser {
         // they straddle a 5-minute boundary. Dedupe happens over a real time window in the repository.
         val keyPart = last4 ?: bankName.lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }.take(8)
         val merchantPart = merchant.lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }.take(12)
-        val fingerprint = "${type.name}:${"%.2f".format(Locale.US, amount)}:$keyPart:$merchantPart"
+        val fingerprint = "${type.name}:${"%.2f".format(Locale.US, amount / 100.0)}:$keyPart:$merchantPart"
 
         val reportedBalance = extractReportedBalance(text)
 
@@ -300,9 +300,9 @@ object TransactionParser {
         )
     }
 
-    fun extractReportedBalance(text: String): Double? {
+    fun extractReportedBalance(text: String): Long? {
         val m = balanceRegex.find(normalizeArabic(text)) ?: return null
-        return m.groupValues.getOrNull(1)?.replace(",", "")?.toDoubleOrNull()?.takeIf { it >= 0.0 }
+        return m.groupValues.getOrNull(1)?.let { parseMoneyToPiasters(it) }?.takeIf { it >= 0L }
     }
 
     fun findInternalTransferMatch(
@@ -315,14 +315,14 @@ object TransactionParser {
             tx.linkedTransferId == null &&
                 tx.type == opposite &&
                 tx.accountId != incomingAccountId &&
-                abs(tx.amount - incoming.amount) < 0.01
+                tx.amount == incoming.amount
         }
     }
 
-    private fun extractAmount(text: String): Double? {
+    private fun extractAmount(text: String): Long? {
         val match = currencyAmountRegex.find(text) ?: fallbackAmountRegex.find(text) ?: return null
         val raw = match.groupValues.drop(1).firstOrNull { it.isNotBlank() } ?: return null
-        return raw.replace(",", "").toDoubleOrNull()
+        return parseMoneyToPiasters(raw)
     }
 
     private fun extractMerchant(text: String, fallbackBank: String): String {

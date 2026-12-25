@@ -110,6 +110,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.masarifi.app.domain.parseMoneyToPiasters
+import com.masarifi.app.domain.toMoneyInputText
 import com.masarifi.app.data.model.AccountEntity
 import com.masarifi.app.data.model.AccountType
 import com.masarifi.app.data.model.CommitmentEntity
@@ -154,7 +156,7 @@ fun DashboardScreen(
     onOpenBills: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenMissedMessages: () -> Unit = {},
-    onAddTransaction: (Long, TransactionType, Double, String, String, String, Long?, String, String) -> Unit,
+    onAddTransaction: (Long, TransactionType, Long, String, String, String, Long?, String, String) -> Unit,
     onSaveAccount: (AccountEntity) -> Unit,
     onUpdateCategory: (Long, String) -> Unit,
     onUpdateTransactionDetails: (Long, String, String, String, String) -> Unit = { _, _, _, _, _ -> },
@@ -726,7 +728,7 @@ fun DashboardScreen(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        if (dayExpense > 0.0) {
+                        if (dayExpense > 0L) {
                             Text(
                                 if (hideAmounts) "••••" else "-${formatEgp(dayExpense)}",
                                 fontSize = 11.sp,
@@ -870,7 +872,7 @@ fun DashboardScreen(
     }
 
     scannedDraft?.let { draft ->
-        var amountText by remember(draft) { mutableStateOf(draft.amount?.toString() ?: "") }
+        var amountText by remember(draft) { mutableStateOf(draft.amount?.toMoneyInputText() ?: "") }
         var merchantText by remember(draft) { mutableStateOf(draft.merchant) }
         val targetAcc = activeAccount ?: accounts.firstOrNull()
         AlertDialog(
@@ -900,9 +902,9 @@ fun DashboardScreen(
             },
             confirmButton = {
                 Button(onClick = {
-                    val amt = amountText.toDoubleOrNull() ?: return@Button
+                    val amt = parseMoneyToPiasters(amountText) ?: return@Button
                     val acc = targetAcc ?: return@Button
-                    if (amt > 0.0) {
+                    if (amt > 0L) {
                         onAddTransaction(acc.id, TransactionType.EXPENSE, amt, "Shopping", merchantText, "Scanned receipt", null, "", "")
                     }
                     scannedDraft = null
@@ -1149,7 +1151,7 @@ fun AccountsScreen(
                             Spacer(Modifier.height(10.dp))
                             Text(formatEgp(account.balance), fontSize = 20.sp, fontWeight = FontWeight.Bold)
                             val reported = account.lastReportedBalance
-                            if (reported != null && kotlin.math.abs(reported - account.balance) > 1.0) {
+                            if (reported != null && kotlin.math.abs(reported - account.balance) > 100L) {
                                 val diff = reported - account.balance
                                 Spacer(Modifier.height(8.dp))
                                 Surface(
@@ -1183,7 +1185,7 @@ fun AccountsScreen(
                                 }
                             }
                             if (account.type == AccountType.CREDIT_CARD && account.creditLimit > 0) {
-                                val ratio = (account.creditSpent / account.creditLimit).toFloat().coerceIn(0f, 1f)
+                                val ratio = (account.creditSpent.toDouble() / account.creditLimit.toDouble()).toFloat().coerceIn(0f, 1f)
                                 Spacer(Modifier.height(8.dp))
                                 LinearProgressIndicator(
                                     progress = { ratio },
@@ -1293,7 +1295,7 @@ private fun AddTransactionDialog(
     initialType: TransactionType,
     initialAccountId: Long,
     onDismiss: () -> Unit,
-    onSave: (Long, TransactionType, Double, String, String, String, Long?, String, String) -> Unit
+    onSave: (Long, TransactionType, Long, String, String, String, Long?, String, String) -> Unit
 ) {
     val ctx = LocalContext.current
     var type by remember { mutableStateOf(initialType) }
@@ -1317,8 +1319,8 @@ private fun AddTransactionDialog(
         confirmLabel = "Save Transaction",
         onDismiss = onDismiss,
         onConfirm = {
-            val amount = amountText.toDoubleOrNull() ?: return@FullScreenFormDialog
-            if (amount <= 0) return@FullScreenFormDialog
+            val amount = parseMoneyToPiasters(amountText) ?: return@FullScreenFormDialog
+            if (amount <= 0L) return@FullScreenFormDialog
             onSave(accountId, type, amount, category, merchant, note, if (type == TransactionType.TRANSFER) toAccountId else null, photoPath, tripTag)
         }
     ) {

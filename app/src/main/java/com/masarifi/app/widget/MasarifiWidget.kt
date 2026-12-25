@@ -87,7 +87,7 @@ class MasarifiWidget : GlanceAppWidget() {
 }
 
 @Composable
-private fun WidgetContent(totalBalance: Double, todaySpend: Double, safeLabel: String, quickAddIntent: Intent) {
+private fun WidgetContent(totalBalance: Long, todaySpend: Long, safeLabel: String, quickAddIntent: Intent) {
     Row(
         modifier = GlanceModifier
             .fillMaxSize()

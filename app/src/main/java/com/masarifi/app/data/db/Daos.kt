@@ -38,10 +38,10 @@ interface AccountDao {
     suspend fun clearAll()
 
     @Query("UPDATE accounts SET balance = balance + :delta WHERE id = :id")
-    suspend fun adjustBalance(id: Long, delta: Double)
+    suspend fun adjustBalance(id: Long, delta: Long)
 
     @Query("UPDATE accounts SET lastReportedBalance = :reported, lastReportedAt = :at WHERE id = :id")
-    suspend fun updateReportedBalance(id: Long, reported: Double, at: Long)
+    suspend fun updateReportedBalance(id: Long, reported: Long, at: Long)
 }
 
 @Dao

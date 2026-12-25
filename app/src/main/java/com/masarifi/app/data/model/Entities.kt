@@ -62,18 +62,18 @@ data class AccountEntity(
     val name: String,
     val bankKey: String,
     val type: AccountType,
-    val balance: Double,
-    val creditLimit: Double = 0.0,
+    val balance: Long,
+    val creditLimit: Long = 0L,
     val last4: String = "",
     val senderAliases: String = "",
     val colorHex: Long = 0xFF0E7490,
     val createdAt: Long = System.currentTimeMillis(),
     val excludeFromTotal: Boolean = false,
-    val lastReportedBalance: Double? = null,
+    val lastReportedBalance: Long? = null,
     val lastReportedAt: Long = 0L
 ) {
-    val creditSpent: Double get() = if (type == AccountType.CREDIT_CARD) (creditLimit - balance).coerceAtLeast(0.0) else 0.0
-    val creditAvailable: Double get() = if (type == AccountType.CREDIT_CARD) balance.coerceAtLeast(0.0) else balance
+    val creditSpent: Long get() = if (type == AccountType.CREDIT_CARD) (creditLimit - balance).coerceAtLeast(0L) else 0L
+    val creditAvailable: Long get() = if (type == AccountType.CREDIT_CARD) balance.coerceAtLeast(0L) else balance
 }
 
 @Entity(tableName = "transactions")
@@ -82,7 +82,7 @@ data class TransactionEntity(
     val accountId: Long,
     val toAccountId: Long? = null,
     val type: TransactionType,
-    val amount: Double,
+    val amount: Long,
     val category: String,
     val merchant: String,
     val note: String = "",
@@ -93,7 +93,7 @@ data class TransactionEntity(
     val timestamp: Long = System.currentTimeMillis(),
     val photoUri: String = "",
     val tripTag: String = "",
-    val reportedBalance: Double? = null
+    val reportedBalance: Long? = null
 )
 
 @Entity(tableName = "commitments")
@@ -102,7 +102,7 @@ data class CommitmentEntity(
     val kind: CommitmentKind,
     val title: String,
     val provider: String = "",
-    val amount: Double,
+    val amount: Long,
     val dueDay: Int = 1,
     val totalMonths: Int = 0,
     val paidMonths: Int = 0,
@@ -120,7 +120,7 @@ data class CommitmentEntity(
     val exchangeRate: Double = 1.0,
     val note: String = ""
 ) {
-    val amountInEgp: Double get() = amount * exchangeRate.coerceAtLeast(0.0001)
+    val amountInEgp: Long get() = com.masarifi.app.domain.roundToPiasters(amount / 100.0 * exchangeRate.coerceAtLeast(0.0001))
 }
 
 @Entity(tableName = "parser_rules")
@@ -153,14 +153,14 @@ data class IgnoredEntryEntity(
 data class CategoryBudgetEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val category: String,
-    val monthlyLimit: Double
+    val monthlyLimit: Long
 )
 
 @Entity(tableName = "debts")
 data class DebtEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val personName: String,
-    val amount: Double,
+    val amount: Long,
     val isOwedToMe: Boolean = true,
     val note: String = "",
     val settled: Boolean = false,

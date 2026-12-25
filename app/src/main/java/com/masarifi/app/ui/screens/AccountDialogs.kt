@@ -60,6 +60,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.masarifi.app.domain.parseMoneyToPiasters
+import com.masarifi.app.domain.roundToPiasters
+import com.masarifi.app.domain.toMoneyInputText
 import com.masarifi.app.data.model.AccountEntity
 import com.masarifi.app.data.model.AccountType
 import com.masarifi.app.data.model.EgyptianPresets
@@ -86,8 +89,8 @@ fun AddEditAccountDialog(
     var name by remember { mutableStateOf(initial?.name ?: selectedPreset.name) }
     var type by remember { mutableStateOf(initial?.type ?: selectedPreset.defaultType) }
     var pickingType by remember { mutableStateOf(initial == null) }
-    var balanceText by remember { mutableStateOf(initial?.balance?.toString() ?: "") }
-    var limitText by remember { mutableStateOf(initial?.creditLimit?.takeIf { it > 0 }?.toString() ?: "") }
+    var balanceText by remember { mutableStateOf(initial?.balance?.toMoneyInputText() ?: "") }
+    var limitText by remember { mutableStateOf(initial?.creditLimit?.takeIf { it > 0L }?.toMoneyInputText() ?: "") }
     var last4 by remember { mutableStateOf(initial?.last4 ?: "") }
     var aliases by remember { mutableStateOf(initial?.senderAliases ?: selectedPreset.senderAliases) }
     var excludeFromTotal by remember { mutableStateOf(initial?.excludeFromTotal ?: false) }
@@ -493,12 +496,13 @@ fun AddEditAccountDialog(
                             FilterChip(selected = !changeIsUp, onClick = { changeIsUp = false }, label = { Text("Down") })
                         }
                     }
-                    val v = balanceText.toDoubleOrNull() ?: 0.0
+                    val v = parseMoneyToPiasters(balanceText) ?: 0L
                     val pct = annualChangeText.toDoubleOrNull() ?: 0.0
                     if (v > 0 && pct > 0) {
-                        val yearly = v * (pct / 100.0) * if (changeIsUp || assetSubtype == "Money Market Fund") 1.0 else -1.0
+                        val yearlyPounds = v / 100.0 * (pct / 100.0) * if (changeIsUp || assetSubtype == "Money Market Fund") 1.0 else -1.0
+                        val yearly = roundToPiasters(yearlyPounds)
                         Text(
-                            "Est. ${if (yearly >= 0) "+" else ""}${formatEgp(yearly)} / yr (${formatEgp(yearly / 12.0)} / mo)",
+                            "Est. ${if (yearly >= 0) "+" else ""}${formatEgp(yearly)} / yr (${formatEgp(roundToPiasters(yearlyPounds / 12.0))} / mo)",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = if (yearly >= 0) IncomeGreen else ExpenseRed
@@ -541,8 +545,8 @@ fun AddEditAccountDialog(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true
                     )
-                    val est = (gramsText.toDoubleOrNull() ?: 0.0) * (pricePerGramText.toDoubleOrNull() ?: 0.0)
-                    if (est > 0.0) {
+                    val est = roundToPiasters((gramsText.toDoubleOrNull() ?: 0.0) * (pricePerGramText.toDoubleOrNull() ?: 0.0))
+                    if (est > 0L) {
                         Text(
                             "Estimated value: ${formatEgp(est)}",
                             fontSize = 13.sp,
@@ -576,11 +580,11 @@ fun AddEditAccountDialog(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true
                     )
-                    val p = balanceText.toDoubleOrNull() ?: 0.0
+                    val p = parseMoneyToPiasters(balanceText) ?: 0L
                     val r = certRateText.toDoubleOrNull() ?: 0.0
                     if (p > 0 && r > 0) {
                         Text(
-                            "Expected monthly payout: ${formatEgp(p * (r / 100.0) / 12.0)}",
+                            "Expected monthly payout: ${formatEgp(roundToPiasters(p / 100.0 * (r / 100.0) / 12.0))}",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = IncomeGreen
@@ -620,13 +624,13 @@ fun AddEditAccountDialog(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true
                     )
-                    val lim = limitText.toDoubleOrNull() ?: 0.0
-                    val avail = balanceText.toDoubleOrNull() ?: lim
+                    val lim = parseMoneyToPiasters(limitText) ?: 0L
+                    val avail = parseMoneyToPiasters(balanceText) ?: lim
                     val pct = minPayPctText.toDoubleOrNull() ?: 0.0
-                    val spent = (lim - avail).coerceAtLeast(0.0)
+                    val spent = (lim - avail).coerceAtLeast(0L)
                     if (spent > 0 && pct > 0) {
                         Text(
-                            "Est. min payment: ${formatEgp(spent * pct / 100.0)}",
+                            "Est. min payment: ${formatEgp(roundToPiasters(spent / 100.0 * pct / 100.0))}",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -684,11 +688,11 @@ fun AddEditAccountDialog(
                 Button(
                     onClick = {
                         val bal = if (type == AccountType.GOLD || type == AccountType.SILVER) {
-                            (gramsText.toDoubleOrNull() ?: 0.0) * (pricePerGramText.toDoubleOrNull() ?: 0.0)
+                            roundToPiasters((gramsText.toDoubleOrNull() ?: 0.0) * (pricePerGramText.toDoubleOrNull() ?: 0.0))
                         } else {
-                            balanceText.toDoubleOrNull() ?: 0.0
+                            parseMoneyToPiasters(balanceText) ?: 0L
                         }
-                        val lim = limitText.toDoubleOrNull() ?: 0.0
+                        val lim = parseMoneyToPiasters(limitText) ?: 0L
                         val finalName = when (type) {
                             AccountType.CASH -> name.ifBlank { "Cash" }
                             AccountType.GOLD -> "${name.ifBlank { "Gold" }} ($purity • ${gramsText.ifBlank { "0" }}g)"

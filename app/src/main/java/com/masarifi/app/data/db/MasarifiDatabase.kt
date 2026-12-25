@@ -45,7 +45,7 @@ class Converters {
         DebtEntity::class,
         IgnoredMessageEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -111,6 +111,39 @@ abstract class MasarifiDatabase : RoomDatabase() {
             }
         }
 
+        // Money columns move from REAL pounds to INTEGER piasters. SQLite
+        // ROUND is half away from zero, matching Money.toPiasters. Tables are
+        // rebuilt because the declared column type changes; ids are copied
+        // explicitly so references and sqlite_sequence survive.
+        internal val MIGRATION_5_6_SQL = listOf(
+            "CREATE TABLE accounts_new (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, bankKey TEXT NOT NULL, type TEXT NOT NULL, balance INTEGER NOT NULL, creditLimit INTEGER NOT NULL, last4 TEXT NOT NULL, senderAliases TEXT NOT NULL, colorHex INTEGER NOT NULL, createdAt INTEGER NOT NULL, excludeFromTotal INTEGER NOT NULL DEFAULT 0, lastReportedBalance INTEGER, lastReportedAt INTEGER NOT NULL DEFAULT 0)",
+            "INSERT INTO accounts_new (id, name, bankKey, type, balance, creditLimit, last4, senderAliases, colorHex, createdAt, excludeFromTotal, lastReportedBalance, lastReportedAt) SELECT id, name, bankKey, type, CAST(ROUND(balance * 100) AS INTEGER), CAST(ROUND(creditLimit * 100) AS INTEGER), last4, senderAliases, colorHex, createdAt, excludeFromTotal, CASE WHEN lastReportedBalance IS NULL THEN NULL ELSE CAST(ROUND(lastReportedBalance * 100) AS INTEGER) END, lastReportedAt FROM accounts",
+            "DROP TABLE accounts",
+            "ALTER TABLE accounts_new RENAME TO accounts",
+            "CREATE TABLE transactions_new (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, accountId INTEGER NOT NULL, toAccountId INTEGER, type TEXT NOT NULL, amount INTEGER NOT NULL, category TEXT NOT NULL, merchant TEXT NOT NULL, note TEXT NOT NULL, source TEXT NOT NULL, rawMessage TEXT NOT NULL, fingerprint TEXT NOT NULL, linkedTransferId INTEGER, timestamp INTEGER NOT NULL, photoUri TEXT NOT NULL DEFAULT '', tripTag TEXT NOT NULL DEFAULT '', reportedBalance INTEGER)",
+            "INSERT INTO transactions_new (id, accountId, toAccountId, type, amount, category, merchant, note, source, rawMessage, fingerprint, linkedTransferId, timestamp, photoUri, tripTag, reportedBalance) SELECT id, accountId, toAccountId, type, CAST(ROUND(amount * 100) AS INTEGER), category, merchant, note, source, rawMessage, fingerprint, linkedTransferId, timestamp, photoUri, tripTag, CASE WHEN reportedBalance IS NULL THEN NULL ELSE CAST(ROUND(reportedBalance * 100) AS INTEGER) END FROM transactions",
+            "DROP TABLE transactions",
+            "ALTER TABLE transactions_new RENAME TO transactions",
+            "CREATE TABLE commitments_new (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, provider TEXT NOT NULL, amount INTEGER NOT NULL, dueDay INTEGER NOT NULL, totalMonths INTEGER NOT NULL, paidMonths INTEGER NOT NULL, startDateMillis INTEGER NOT NULL, gam3eyaTurn INTEGER NOT NULL, gam3eyaCollected INTEGER NOT NULL, interestRate REAL NOT NULL, payoutCycleMonths INTEGER NOT NULL, colorHex INTEGER NOT NULL, linkedAccountId INTEGER, billingCycle TEXT NOT NULL DEFAULT 'MONTHLY', whoAdds TEXT NOT NULL DEFAULT 'SMS', remindDaysBefore INTEGER NOT NULL DEFAULT 1, currency TEXT NOT NULL DEFAULT 'EGP', exchangeRate REAL NOT NULL DEFAULT 1.0, note TEXT NOT NULL DEFAULT '')",
+            "INSERT INTO commitments_new (id, kind, title, provider, amount, dueDay, totalMonths, paidMonths, startDateMillis, gam3eyaTurn, gam3eyaCollected, interestRate, payoutCycleMonths, colorHex, linkedAccountId, billingCycle, whoAdds, remindDaysBefore, currency, exchangeRate, note) SELECT id, kind, title, provider, CAST(ROUND(amount * 100) AS INTEGER), dueDay, totalMonths, paidMonths, startDateMillis, gam3eyaTurn, gam3eyaCollected, interestRate, payoutCycleMonths, colorHex, linkedAccountId, billingCycle, whoAdds, remindDaysBefore, currency, exchangeRate, note FROM commitments",
+            "DROP TABLE commitments",
+            "ALTER TABLE commitments_new RENAME TO commitments",
+            "CREATE TABLE category_budgets_new (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, category TEXT NOT NULL, monthlyLimit INTEGER NOT NULL)",
+            "INSERT INTO category_budgets_new (id, category, monthlyLimit) SELECT id, category, CAST(ROUND(monthlyLimit * 100) AS INTEGER) FROM category_budgets",
+            "DROP TABLE category_budgets",
+            "ALTER TABLE category_budgets_new RENAME TO category_budgets",
+            "CREATE TABLE debts_new (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, personName TEXT NOT NULL, amount INTEGER NOT NULL, isOwedToMe INTEGER NOT NULL, note TEXT NOT NULL, settled INTEGER NOT NULL, timestamp INTEGER NOT NULL)",
+            "INSERT INTO debts_new (id, personName, amount, isOwedToMe, note, settled, timestamp) SELECT id, personName, CAST(ROUND(amount * 100) AS INTEGER), isOwedToMe, note, settled, timestamp FROM debts",
+            "DROP TABLE debts",
+            "ALTER TABLE debts_new RENAME TO debts"
+        )
+
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                MIGRATION_5_6_SQL.forEach { db.execSQL(it) }
+            }
+        }
+
         fun get(context: Context): MasarifiDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -118,7 +151,7 @@ abstract class MasarifiDatabase : RoomDatabase() {
                     MasarifiDatabase::class.java,
                     "masarifi.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build()
                     .also { instance = it }
             }

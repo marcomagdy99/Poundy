@@ -32,7 +32,7 @@ object DataExporter {
                 val acc = accMap[t.accountId] ?: "Account"
                 val merchant = t.merchant.replace(",", " ")
                 val note = t.note.replace(",", " ")
-                appendLine("\"${formatShortDate(t.timestamp)}\",${t.type.name},${t.amount},\"${t.category}\",\"$merchant\",\"$acc\",${t.source.name},\"$note\"")
+                appendLine("\"${formatShortDate(t.timestamp)}\",${t.type.name},${"%.2f".format(java.util.Locale.US, t.amount / 100.0)},\"${t.category}\",\"$merchant\",\"$acc\",${t.source.name},\"$note\"")
             }
         }
     }

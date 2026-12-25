@@ -163,11 +163,11 @@ fun StatsScreen(transactions: List<TransactionEntity>, monthStartDay: Int = 1, h
             }
         }
         item {
-            val maxFlow = maxOf(totalIncome, totalSpent, 1.0)
-            val inRatio = (totalIncome / maxFlow).toFloat().coerceIn(0f, 1f)
-            val outRatio = (totalSpent / maxFlow).toFloat().coerceIn(0f, 1f)
-            val kept = (totalIncome - totalSpent).coerceAtLeast(0.0)
-            val keptPct = if (totalIncome > 0.0) ((kept / totalIncome) * 100.0).toInt().coerceIn(0, 100) else 0
+            val maxFlow = maxOf(totalIncome, totalSpent, 1L)
+            val inRatio = (totalIncome.toDouble() / maxFlow.toDouble()).toFloat().coerceIn(0f, 1f)
+            val outRatio = (totalSpent.toDouble() / maxFlow.toDouble()).toFloat().coerceIn(0f, 1f)
+            val kept = (totalIncome - totalSpent).coerceAtLeast(0L)
+            val keptPct = if (totalIncome > 0L) ((kept.toDouble() / totalIncome.toDouble()) * 100.0).toInt().coerceIn(0, 100) else 0
             val topCat = byCategory.firstOrNull()
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -212,7 +212,7 @@ fun StatsScreen(transactions: List<TransactionEntity>, monthStartDay: Int = 1, h
                             FlowMiniBar("IN", inRatio, IncomeGreen)
                             FlowMiniBar("OUT", outRatio, Color(0xFF64748B))
                             Text(
-                                if (totalIncome > 0.0) "Kept of ${formatEgp(totalIncome, showDecimals = false, hidden = hideAmounts)}"
+                                if (totalIncome > 0L) "Kept of ${formatEgp(totalIncome, showDecimals = false, hidden = hideAmounts)}"
                                 else "Add income to track",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -221,8 +221,8 @@ fun StatsScreen(transactions: List<TransactionEntity>, monthStartDay: Int = 1, h
                         }
                     }
                 }
-                if (topCat != null && totalSpent > 0.0) {
-                    val topPct = ((topCat.value / totalSpent) * 100.0).toInt()
+                if (topCat != null && totalSpent > 0L) {
+                    val topPct = ((topCat.value.toDouble() / totalSpent.toDouble()) * 100.0).toInt()
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
@@ -259,7 +259,7 @@ fun StatsScreen(transactions: List<TransactionEntity>, monthStartDay: Int = 1, h
                 ) {
                     Text(tr("Spending by Category", "الصرف حسب الفئة", "Ausgaben nach Kategorie", "Dépenses par catégorie"), fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(16.dp))
-                    if (totalSpent <= 0.0) {
+                    if (totalSpent <= 0L) {
                         Text("No expenses recorded this month yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
                         val activeEntry = byCategory.firstOrNull { it.key == selectedCategory }
@@ -267,7 +267,7 @@ fun StatsScreen(transactions: List<TransactionEntity>, monthStartDay: Int = 1, h
                             Canvas(modifier = Modifier.size(164.dp)) {
                                 var startAngle = -90f
                                 byCategory.forEachIndexed { idx, (cat, amount) ->
-                                    val fullSweep = ((amount / totalSpent) * 360f).toFloat()
+                                    val fullSweep = ((amount.toDouble() / totalSpent.toDouble()) * 360.0).toFloat()
                                     val sweep = (fullSweep * chartProgress).coerceAtLeast(1.5f)
                                     val isSelected = selectedCategory == null || selectedCategory == cat
                                     val baseColor = chartColors[idx % chartColors.size]
@@ -308,7 +308,7 @@ fun StatsScreen(transactions: List<TransactionEntity>, monthStartDay: Int = 1, h
             }
         }
         item {
-            val maxVal = (sixMonthSeries.maxOfOrNull { maxOf(it.second, it.third) } ?: 1.0).coerceAtLeast(1.0)
+            val maxVal = (sixMonthSeries.maxOfOrNull { maxOf(it.second, it.third) } ?: 1L).coerceAtLeast(1L)
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -334,8 +334,8 @@ fun StatsScreen(transactions: List<TransactionEntity>, monthStartDay: Int = 1, h
                         verticalAlignment = Alignment.Bottom
                     ) {
                         sixMonthSeries.forEach { (label, inc, exp) ->
-                            val incFrac = ((inc / maxVal).toFloat() * chartProgress).coerceIn(0f, 1f)
-                            val expFrac = ((exp / maxVal).toFloat() * chartProgress).coerceIn(0f, 1f)
+                            val incFrac = ((inc.toDouble() / maxVal.toDouble()).toFloat() * chartProgress).coerceIn(0f, 1f)
+                            val expFrac = ((exp.toDouble() / maxVal.toDouble()).toFloat() * chartProgress).coerceIn(0f, 1f)
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Bottom,
@@ -373,7 +373,7 @@ fun StatsScreen(transactions: List<TransactionEntity>, monthStartDay: Int = 1, h
             SpendingHeatmapCard(transactions = transactions)
         }
         items(byCategory.withIndex().toList(), key = { it.value.key }) { (idx, entry) ->
-            val pct = if (totalSpent > 0) ((entry.value / totalSpent) * 100).toInt() else 0
+            val pct = if (totalSpent > 0L) ((entry.value.toDouble() / totalSpent.toDouble()) * 100).toInt() else 0
             val isPicked = selectedCategory == entry.key
             Surface(
                 modifier = Modifier
@@ -420,9 +420,9 @@ private fun SpendingHeatmapCard(transactions: List<TransactionEntity>) {
             .mapValues { (_, list) -> list.sumOf { it.amount } }
         val todayBucket = cal.timeInMillis / dayMillis
         val cells = (weeks * 7 - 1 downTo 0).map { offset ->
-            totalsByDay[todayBucket - offset] ?: 0.0
+            totalsByDay[todayBucket - offset] ?: 0L
         }
-        cells to (cells.maxOrNull() ?: 0.0).coerceAtLeast(1.0)
+        cells to (cells.maxOrNull() ?: 0L).coerceAtLeast(1L)
     }
     val (cells, maxDay) = grid
 
@@ -447,9 +447,9 @@ private fun SpendingHeatmapCard(transactions: List<TransactionEntity>) {
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         for (d in 0 until 7) {
                             val valAmt = cells[w * 7 + d]
-                            val intensity = (valAmt / maxDay).toFloat().coerceIn(0f, 1f)
+                            val intensity = (valAmt.toDouble() / maxDay.toDouble()).toFloat().coerceIn(0f, 1f)
                             val cellColor = when {
-                                valAmt <= 0.0 -> MaterialTheme.colorScheme.surfaceVariant
+                                valAmt <= 0L -> MaterialTheme.colorScheme.surfaceVariant
                                 intensity < 0.25f -> Color(0xFF99F6E4)
                                 intensity < 0.55f -> Color(0xFF2DD4BF)
                                 intensity < 0.85f -> BrandTeal

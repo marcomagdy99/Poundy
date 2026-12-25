@@ -13,6 +13,7 @@ import com.masarifi.app.data.model.ParserRuleEntity
 import com.masarifi.app.data.model.TransactionEntity
 import com.masarifi.app.data.model.TransactionSource
 import com.masarifi.app.data.model.TransactionType
+import com.masarifi.app.domain.toPiasters
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -75,7 +76,9 @@ data class BackupData(
 )
 
 /**
- * Schema 2 backup format. Compared with schema 1 it carries every Room table and
+ * Schema 3 backup format. Money fields are integer piasters; schema 1 and 2
+ * carried decimal pounds and are converted on decode. Compared with schema 1
+ * schema 2 and 3 carry every Room table and
  * every entity field (including raw message text, dedupe fingerprints, transfer
  * links, reported balances, parser rules and missed messages), plus the user
  * settings in DataStore. Entity ids are preserved so every cross reference
@@ -87,7 +90,7 @@ data class BackupData(
  */
 object BackupCodec {
     const val APP_TAG = "poundy"
-    const val SCHEMA_VERSION = 2
+    const val SCHEMA_VERSION = 3
 
     fun encode(data: BackupData, exportedAt: Long = System.currentTimeMillis()): String {
         val root = JSONObject()
@@ -243,14 +246,14 @@ object BackupCodec {
                 name = o.optString("name", "Account"),
                 bankKey = o.optString("bankKey", "cash"),
                 type = enumOrDefault(o.optString("type"), AccountType.CASH),
-                balance = finite(o.optDouble("balance", 0.0), "account balance"),
-                creditLimit = finite(o.optDouble("creditLimit", 0.0), "credit limit"),
+                balance = money(o, "balance", schema, "account balance"),
+                creditLimit = money(o, "creditLimit", schema, "credit limit"),
                 last4 = o.optString("last4", ""),
                 senderAliases = o.optString("senderAliases", ""),
                 colorHex = o.optLong("colorHex", 0xFF0E7490),
                 createdAt = o.optLong("createdAt", 0L).takeIf { it > 0L } ?: System.currentTimeMillis(),
                 excludeFromTotal = o.optBoolean("excludeFromTotal", false),
-                lastReportedBalance = o.optNullableDouble("lastReportedBalance"),
+                lastReportedBalance = o.optNullableMoney("lastReportedBalance", schema),
                 lastReportedAt = o.optLong("lastReportedAt", 0L)
             )
         }
@@ -260,7 +263,7 @@ object BackupCodec {
                 accountId = o.optLong("accountId", -1L),
                 toAccountId = o.optNullableLong("toAccountId"),
                 type = enumOrDefault(o.optString("type"), TransactionType.EXPENSE),
-                amount = finite(o.optDouble("amount", 0.0), "transaction amount"),
+                amount = money(o, "amount", schema, "transaction amount"),
                 category = o.optString("category", "Other"),
                 merchant = o.optString("merchant", "Transaction"),
                 note = o.optString("note", ""),
@@ -271,7 +274,7 @@ object BackupCodec {
                 timestamp = o.optLong("timestamp", 0L).takeIf { it > 0L } ?: System.currentTimeMillis(),
                 photoUri = o.optString("photoUri", ""),
                 tripTag = o.optString("tripTag", ""),
-                reportedBalance = o.optNullableDouble("reportedBalance")
+                reportedBalance = o.optNullableMoney("reportedBalance", schema)
             )
         }
         val commitments = parseArray(root, "commitments") { o ->
@@ -280,7 +283,7 @@ object BackupCodec {
                 kind = enumOrDefault(o.optString("kind"), CommitmentKind.SUBSCRIPTION),
                 title = o.optString("title", "Bill"),
                 provider = o.optString("provider", ""),
-                amount = finite(o.optDouble("amount", 0.0), "commitment amount"),
+                amount = money(o, "amount", schema, "commitment amount"),
                 dueDay = o.optInt("dueDay", 1),
                 totalMonths = o.optInt("totalMonths", 0),
                 paidMonths = o.optInt("paidMonths", 0),
@@ -329,14 +332,14 @@ object BackupCodec {
             CategoryBudgetEntity(
                 id = oldId(o, requireIds, "budget"),
                 category = o.optString("category", "Other"),
-                monthlyLimit = finite(o.optDouble("monthlyLimit", 0.0), "budget limit")
+                monthlyLimit = money(o, "monthlyLimit", schema, "budget limit")
             )
         }
         val debts = parseArray(root, "debts") { o ->
             DebtEntity(
                 id = oldId(o, requireIds, "debt"),
                 personName = o.optString("personName", "Person"),
-                amount = finite(o.optDouble("amount", 0.0), "debt amount"),
+                amount = money(o, "amount", schema, "debt amount"),
                 isOwedToMe = o.optBoolean("isOwedToMe", true),
                 note = o.optString("note", ""),
                 settled = o.optBoolean("settled", false),
@@ -477,6 +480,16 @@ object BackupCodec {
         }
     }
 
+    /** Schema 3 money is integer piasters; schema 1/2 money is decimal pounds. */
+    private fun money(o: JSONObject, key: String, schema: Int, what: String): Long =
+        if (schema >= 3) o.optLong(key, 0L)
+        else finite(o.optDouble(key, 0.0), what).toPiasters()
+
+    private fun JSONObject.optNullableMoney(key: String, schema: Int): Long? =
+        if (has(key) && !isNull(key)) {
+            if (schema >= 3) optLong(key) else finite(optDouble(key), key).toPiasters()
+        } else null
+
     private fun finite(value: Double, what: String): Double {
         if (!value.isFinite()) {
             throw IllegalArgumentException("That backup is damaged: invalid $what. Nothing was changed.")
@@ -497,8 +510,6 @@ object BackupCodec {
     private fun JSONObject.optNullableInt(key: String): Int? =
         if (has(key) && !isNull(key)) optInt(key) else null
 
-    private fun JSONObject.optNullableDouble(key: String): Double? =
-        if (has(key) && !isNull(key)) finite(optDouble(key), key) else null
 
     private fun JSONObject.optNullableString(key: String): String? =
         if (has(key) && !isNull(key)) optString(key) else null

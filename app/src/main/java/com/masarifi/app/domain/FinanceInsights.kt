@@ -8,11 +8,11 @@ import java.util.Locale
 import kotlin.math.abs
 
 data class SafeToSpendResult(
-    val dailyAmount: Double,
-    val remainingPool: Double,
+    val dailyAmount: Long,
+    val remainingPool: Long,
     val daysLeft: Int,
     val isOversubscribed: Boolean,
-    val oversubscribedBy: Double
+    val oversubscribedBy: Long
 )
 
 /**
@@ -26,7 +26,7 @@ fun calculateSafeToSpend(
     monthZeroBased: Int,
     dayOfMonth: Int,
     maxDayInMonth: Int,
-    expectedMonthlyIncome: Double? = null,
+    expectedMonthlyIncome: Long? = null,
     paidCommitmentKeys: Set<String> = emptySet(),
     pausedCommitmentIds: Set<String> = emptySet()
 ): SafeToSpendResult {
@@ -45,7 +45,7 @@ fun calculateSafeToSpend(
         .filter { it.type == TransactionType.EXPENSE }
         .sumOf { it.amount }
 
-    val baseIncome = if (recordedIncome > 0.0) recordedIncome else (expectedMonthlyIncome ?: 0.0)
+    val baseIncome = if (recordedIncome > 0L) recordedIncome else (expectedMonthlyIncome ?: 0L)
     val remainingBills = commitments.filter { c ->
         !c.kind.isIncoming &&
             c.id.toString() !in pausedCommitmentIds &&
@@ -54,9 +54,9 @@ fun calculateSafeToSpend(
     }.sumOf { it.amountInEgp }
 
     val remainder = baseIncome - recordedExpenses - remainingBills
-    return if (remainder < 0.0) {
+    return if (remainder < 0L) {
         SafeToSpendResult(
-            dailyAmount = 0.0,
+            dailyAmount = 0L,
             remainingPool = remainder,
             daysLeft = daysLeft,
             isOversubscribed = true,
@@ -64,18 +64,18 @@ fun calculateSafeToSpend(
         )
     } else {
         SafeToSpendResult(
-            dailyAmount = remainder / daysLeft,
+            dailyAmount = remainder / daysLeft, // Long division floors for positive remainder
             remainingPool = remainder,
             daysLeft = daysLeft,
             isOversubscribed = false,
-            oversubscribedBy = 0.0
+            oversubscribedBy = 0L
         )
     }
 }
 
 data class SubscriptionCandidate(
     val merchant: String,
-    val amount: Double,
+    val amount: Long,
     val typicalDueDay: Int,
     val occurrences: Int,
     val distinctMonths: Int
@@ -97,14 +97,13 @@ fun detectSubscriptions(
     val recentExpenses = transactions.filter { tx ->
         tx.type == TransactionType.EXPENSE &&
             tx.timestamp in ninetyDaysAgo..nowMillis &&
-            tx.amount > 0.0 &&
+            tx.amount > 0L &&
             tx.merchant.isNotBlank()
     }
 
     val grouped = recentExpenses.groupBy { tx ->
         val mKey = tx.merchant.trim().lowercase(Locale.ROOT)
-        val roundedAmount = (tx.amount * 100.0).toLong() / 100.0
-        mKey to roundedAmount
+        mKey to tx.amount
     }
 
     return grouped.mapNotNull { (key, list) ->

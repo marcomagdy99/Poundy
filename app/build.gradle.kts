@@ -74,5 +74,7 @@ dependencies {
     testImplementation(libs.junit)
     // Real org.json on the JVM so backup codec unit tests run the same JSON code as the app.
     testImplementation(libs.org.json)
+    // Real SQLite on the JVM so the Room migration SQL runs in unit tests.
+    testImplementation(libs.sqlite.jdbc)
     debugImplementation(libs.androidx.ui.tooling)
 }

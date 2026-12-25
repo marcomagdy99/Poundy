@@ -26,28 +26,28 @@ class BackupCodecTest {
         accounts = listOf(
             AccountEntity(
                 id = 11, name = "CIB Main", bankKey = "cib", type = AccountType.BANK,
-                balance = 1250.75, creditLimit = 0.0, last4 = "4321",
+                balance = 125075L, creditLimit = 0L, last4 = "4321",
                 senderAliases = "CIB,Commercial International", colorHex = 0xFF123456,
                 createdAt = 1_700_000_000_000, excludeFromTotal = true,
-                lastReportedBalance = 1300.25, lastReportedAt = 1_700_100_000_000
+                lastReportedBalance = 130025L, lastReportedAt = 1_700_100_000_000
             ),
             AccountEntity(
                 id = 12, name = "Cash", bankKey = "cash", type = AccountType.CASH,
-                balance = 300.0, createdAt = 1_700_000_100_000
+                balance = 30000L, createdAt = 1_700_000_100_000
             )
         ),
         transactions = listOf(
             TransactionEntity(
                 id = 21, accountId = 11, toAccountId = 12, type = TransactionType.TRANSFER,
-                amount = 500.5, category = "Transfer", merchant = "ATM -> Cash Wallet",
+                amount = 50050L, category = "Transfer", merchant = "ATM -> Cash Wallet",
                 note = "سحب", source = TransactionSource.SMS,
                 rawMessage = "تم سحب 500.50 جنيه", fingerprint = "fp-abc",
                 linkedTransferId = 22, timestamp = 1_700_200_000_000,
-                photoUri = "content://media/1", tripTag = "Alex", reportedBalance = 750.25
+                photoUri = "content://media/1", tripTag = "Alex", reportedBalance = 75025L
             ),
             TransactionEntity(
                 id = 22, accountId = 12, toAccountId = 11, type = TransactionType.TRANSFER,
-                amount = 500.5, category = "Transfer", merchant = "ATM -> Cash Wallet",
+                amount = 50050L, category = "Transfer", merchant = "ATM -> Cash Wallet",
                 source = TransactionSource.NOTIFICATION, rawMessage = "raw",
                 fingerprint = "fp-def", linkedTransferId = 21, timestamp = 1_700_200_060_000
             )
@@ -55,7 +55,7 @@ class BackupCodecTest {
         commitments = listOf(
             CommitmentEntity(
                 id = 31, kind = CommitmentKind.INSTALLMENT, title = "Phone", provider = "ValU",
-                amount = 999.99, dueDay = 15, totalMonths = 12, paidMonths = 3,
+                amount = 99999L, dueDay = 15, totalMonths = 12, paidMonths = 3,
                 startDateMillis = 1_699_000_000_000, gam3eyaTurn = 4, gam3eyaCollected = true,
                 interestRate = 12.5, payoutCycleMonths = 3, colorHex = 0xFF654321,
                 linkedAccountId = 11, billingCycle = "QUARTERLY", whoAdds = "AUTO",
@@ -71,10 +71,10 @@ class BackupCodecTest {
         ),
         merchantRules = listOf(MerchantRuleEntity(id = 51, merchantPattern = "talabat", category = "Food")),
         ignoredEntries = listOf(IgnoredEntryEntity(id = 61, value = "promo phrase", isTextPhrase = true)),
-        budgets = listOf(CategoryBudgetEntity(id = 71, category = "Food", monthlyLimit = 4000.0)),
+        budgets = listOf(CategoryBudgetEntity(id = 71, category = "Food", monthlyLimit = 400000L)),
         debts = listOf(
             DebtEntity(
-                id = 81, personName = "Ahmed", amount = 750.0, isOwedToMe = false,
+                id = 81, personName = "Ahmed", amount = 75000L, isOwedToMe = false,
                 note = "loan", settled = true, timestamp = 1_700_300_000_000
             )
         ),
@@ -150,14 +150,17 @@ class BackupCodecTest {
 
         assertEquals(1, restored.schemaVersion)
         assertEquals(5L, restored.accounts.single().id)
+        assertEquals(10000L, restored.accounts.single().balance)
         assertNull(restored.accounts.single().lastReportedBalance)
         val tx = restored.transactions.single()
+        assertEquals(4250L, tx.amount)
         assertEquals(5L, tx.accountId)
         assertEquals("", tx.rawMessage)
         assertEquals("", tx.fingerprint)
         assertNull(tx.linkedTransferId)
         assertNull(tx.reportedBalance)
         val commitment = restored.commitments.single()
+        assertEquals(20000L, commitment.amount)
         assertTrue(commitment.startDateMillis > 0L)
         assertEquals(0.0, commitment.interestRate, 0.0)
         assertNull(commitment.linkedAccountId)
@@ -171,7 +174,53 @@ class BackupCodecTest {
     }
 
     @Test
-    fun encryptedSchema2BackupRoundTripsThroughBackupCrypto() {
+    fun schema2BackupWithDecimalPoundsDecodesToPiasters() {
+        // Schema 2 wrote money as decimal pounds; schema 3 writes integer piasters.
+        val legacy = """
+            {
+              "app": "poundy",
+              "schema": 2,
+              "accounts": [
+                {"oldId": 7, "name": "CIB", "bankKey": "cib", "type": "BANK",
+                 "balance": 1250.75, "creditLimit": 5000.0, "last4": "1234",
+                 "senderAliases": "", "colorHex": 4281558688, "createdAt": 1700000000000,
+                 "excludeFromTotal": false, "lastReportedBalance": 1300.25,
+                 "lastReportedAt": 1700100000000}
+              ],
+              "transactions": [
+                {"oldId": 8, "accountId": 7, "type": "EXPENSE", "amount": 42.505,
+                 "category": "Food", "merchant": "Talabat", "note": "", "source": "SMS",
+                 "rawMessage": "", "fingerprint": "fp", "timestamp": 1700000000000,
+                 "photoUri": "", "tripTag": "", "reportedBalance": 1208.245}
+              ],
+              "commitments": [], "parserRules": [], "merchantRules": [],
+              "ignoredEntries": [],
+              "budgets": [{"oldId": 9, "category": "Food", "monthlyLimit": 4000.0}],
+              "debts": [{"oldId": 10, "personName": "Ahmed", "amount": 750.5,
+                         "isOwedToMe": false, "note": "", "settled": false,
+                         "timestamp": 1700000000000}],
+              "ignoredMessages": [],
+              "prefs": {"notesJson": "[]", "goalsJson": "[]", "storeTabsJson": "[]"}
+            }
+        """.trimIndent()
+
+        val restored = BackupCodec.decode(legacy)
+
+        assertEquals(2, restored.schemaVersion)
+        val account = restored.accounts.single()
+        assertEquals(125075L, account.balance)
+        assertEquals(500000L, account.creditLimit)
+        assertEquals(130025L, account.lastReportedBalance)
+        val tx = restored.transactions.single()
+        // Half a piaster rounds away from zero.
+        assertEquals(4251L, tx.amount)
+        assertEquals(120825L, tx.reportedBalance)
+        assertEquals(400000L, restored.budgets.single().monthlyLimit)
+        assertEquals(75050L, restored.debts.single().amount)
+    }
+
+    @Test
+    fun encryptedSchema3BackupRoundTripsThroughBackupCrypto() {
         val original = sampleData()
         val encrypted = BackupCrypto.encrypt(BackupCodec.encode(original), "backup-pass")
         assertTrue(BackupCrypto.isEncrypted(encrypted))
