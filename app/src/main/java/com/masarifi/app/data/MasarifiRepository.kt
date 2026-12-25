@@ -771,3 +771,4 @@ class MasarifiRepository(
         const val BACKUP_APP_TAG = "poundy"
         const val BACKUP_SCHEMA_VERSION = 1
     }
+}

@@ -1,6 +1,7 @@
 package com.masarifi.app
 
 import android.content.Context
+import android.content.Intent
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -48,7 +49,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
@@ -92,6 +95,7 @@ class MainActivity : FragmentActivity() {
             }
 
             var unlocked by remember { mutableStateOf(false) }
+            var lockUnavailable by remember { mutableStateOf(false) }
 
             val lifecycleOwner = LocalLifecycleOwner.current
             DisposableEffect(lifecycleOwner, biometricEnabled) {
@@ -105,6 +109,7 @@ class MainActivity : FragmentActivity() {
                                 System.currentTimeMillis() - lastBackgroundAt >= lockGraceMs
                             ) {
                                 unlocked = false
+                                lockUnavailable = false
                             }
                             lastBackgroundAt = 0L
                         }
@@ -155,7 +160,16 @@ class MainActivity : FragmentActivity() {
                     if (!onboardingDone) {
                         OnboardingScreen(onFinish = { vm.setOnboardingDone(true) })
                     } else if (biometricEnabled && !unlocked) {
-                        LockScreen { authenticate { unlocked = true } }
+                        LockScreen(
+                            unavailable = lockUnavailable,
+                            onUnlock = {
+                                authenticate(
+                                    onUnlocked = { unlocked = true },
+                                    onUnavailable = { lockUnavailable = true }
+                                )
+                            },
+                            onOpenSecuritySettings = { openSecuritySettings() }
+                        )
                     } else {
                         MasarifiShell(
                             vm = vm,
@@ -168,14 +182,18 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun authenticate(onSuccess: () -> Unit) {
+    private fun authenticate(onUnlocked: () -> Unit, onUnavailable: () -> Unit) {
         if (authInProgress) return
         val manager = BiometricManager.from(this)
         val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
             BiometricManager.Authenticators.BIOMETRIC_WEAK or
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
         if (manager.canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
-            onSuccess(); return
+            // Fail closed: with no enrolled biometric and no device credential there is nothing to
+            // authenticate against, so the app stays locked and points at system settings instead of
+            // opening while the user believes it is locked.
+            onUnavailable()
+            return
         }
         authInProgress = true
         val prompt = BiometricPrompt(
@@ -184,7 +202,7 @@ class MainActivity : FragmentActivity() {
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     authInProgress = false
-                    onSuccess()
+                    onUnlocked()
                 }
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                     authInProgress = false
@@ -199,10 +217,21 @@ class MainActivity : FragmentActivity() {
                 .build()
         )
     }
+
+    private fun openSecuritySettings() {
+        runCatching { startActivity(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)) }
+            .onFailure {
+                runCatching { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
+            }
+    }
 }
 
 @Composable
-private fun LockScreen(onUnlock: () -> Unit) {
+private fun LockScreen(
+    unavailable: Boolean,
+    onUnlock: () -> Unit,
+    onOpenSecuritySettings: () -> Unit
+) {
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -218,8 +247,27 @@ private fun LockScreen(onUnlock: () -> Unit) {
             Icon(Icons.Outlined.Fingerprint, contentDescription = null, modifier = Modifier.size(64.dp))
             Spacer(Modifier.height(12.dp))
             Text(tr("App is Locked", "التطبيق مقفول", "App ist gesperrt", "Application verrouillée"), fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(16.dp))
-            Button(onClick = onUnlock) { Text(tr("Unlock", "فتح القفل", "Entsperren", "Déverrouiller")) }
+            if (unavailable) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    tr(
+                        "This device has no fingerprint or screen lock set up, so Poundy cannot check that it is you and stays locked. Set a screen lock in Android settings, then come back.",
+                        "هذا الجهاز لا يحتوي على بصمة أو قفل شاشة، لذلك لا يستطيع Poundy التحقق من هويتك ويظل مقفولاً. قم بتعيين قفل شاشة من إعدادات أندرويد ثم عد.",
+                        "Auf diesem Gerät sind weder Fingerabdruck noch Displaysperre eingerichtet, daher kann Poundy dich nicht überprüfen und bleibt gesperrt. Richte in den Android-Einstellungen eine Displaysperre ein und komm zurück.",
+                        "Cet appareil n'a ni empreinte ni verrouillage d'écran : Poundy ne peut pas vérifier votre identité et reste verrouillé. Définissez un verrouillage d'écran dans les réglages Android, puis revenez."
+                    ),
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 32.dp)
+                )
+                Spacer(Modifier.height(16.dp))
+                Button(onClick = onOpenSecuritySettings) {
+                    Text(tr("Open security settings", "فتح إعدادات الأمان", "Sicherheitseinstellungen öffnen", "Ouvrir les réglages de sécurité"))
+                }
+            } else {
+                Spacer(Modifier.height(16.dp))
+                Button(onClick = onUnlock) { Text(tr("Unlock", "فتح القفل", "Entsperren", "Déverrouiller")) }
+            }
         }
     }
 }

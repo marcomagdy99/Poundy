@@ -68,6 +68,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.biometric.BiometricManager
 import androidx.core.content.ContextCompat
 import com.masarifi.app.data.model.EgyptianPresets
 import com.masarifi.app.data.model.ParserRuleEntity
@@ -569,6 +570,12 @@ fun SettingsScreen(
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
         )
     }
+    // Fail closed: the lock can only be switched on when the device can actually authenticate.
+    val biometricAvailable = BiometricManager.from(context).canAuthenticate(
+        BiometricManager.Authenticators.BIOMETRIC_STRONG or
+            BiometricManager.Authenticators.BIOMETRIC_WEAK or
+            BiometricManager.Authenticators.DEVICE_CREDENTIAL
+    ) == BiometricManager.BIOMETRIC_SUCCESS
     val smsLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
@@ -647,8 +654,43 @@ fun SettingsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(tr("Fingerprint / Biometric Lock", "قفل البصمة", "Fingerabdruck / Biometrie", "Verrouillage biométrique"), fontWeight = FontWeight.Bold)
                             Text(tr("Require unlock when opening the app", "طلب فتح القفل عند فتح التطبيق", "Entsperren beim Öffnen erforderlich", "Déverrouillage requis à l'ouverture"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (!biometricAvailable) {
+                                Text(
+                                    tr(
+                                        "No fingerprint or screen lock is set up on this device, so the app lock cannot be turned on.",
+                                        "لا توجد بصمة أو قفل شاشة على هذا الجهاز، لذلك لا يمكن تشغيل قفل التطبيق.",
+                                        "Auf diesem Gerät sind weder Fingerabdruck noch Displaysperre eingerichtet, daher kann die App-Sperre nicht aktiviert werden.",
+                                        "Aucune empreinte ni verrouillage d'écran n'est configuré sur cet appareil : le verrouillage de l'application ne peut pas être activé."
+                                    ),
+                                    fontSize = 12.sp,
+                                    color = ExpenseRed
+                                )
+                            }
                         }
-                        Switch(checked = biometricEnabled, onCheckedChange = onBiometricChange)
+                        Switch(
+                            checked = biometricEnabled,
+                            enabled = biometricAvailable || biometricEnabled,
+                            onCheckedChange = { wanted ->
+                                if (wanted && !biometricAvailable) {
+                                    Toast.makeText(context, "Set a screen lock or fingerprint first", Toast.LENGTH_LONG).show()
+                                } else {
+                                    onBiometricChange(wanted)
+                                }
+                            }
+                        )
+                    }
+                    if (!biometricAvailable) {
+                        OutlinedButton(
+                            onClick = {
+                                runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+                                    .onFailure {
+                                        Toast.makeText(context, "Could not open security settings", Toast.LENGTH_SHORT).show()
+                                    }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(tr("Open security settings", "فتح إعدادات الأمان", "Sicherheitseinstellungen öffnen", "Ouvrir les réglages de sécurité"))
+                        }
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
