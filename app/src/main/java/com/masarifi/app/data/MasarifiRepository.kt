@@ -635,6 +635,10 @@ class MasarifiRepository(
         root.put("debts", debtsArr)
         root.put("merchantRules", merchantArr)
         root.put("ignoredEntries", ignoredArr)
+        root.put("notesJson", prefs.notesJson.first())
+        root.put("goalsJson", prefs.goalsJson.first())
+        root.put("storeTabsJson", prefs.storeTabsJson.first())
+        root.put("userEmail", prefs.userEmail.first())
         return root.toString(2)
     }
 
@@ -771,6 +775,18 @@ class MasarifiRepository(
             parsedDebts.forEach { db.debtDao().insert(it) }
             parsedMerchants.filter { it.merchantPattern.isNotBlank() }.forEach { db.merchantRuleDao().insert(it) }
             parsedIgnored.filter { it.value.isNotBlank() }.forEach { db.ignoredEntryDao().insert(it) }
+        }
+        if (root.has("notesJson")) {
+            prefs.setNotesJson(root.optString("notesJson", ""))
+        }
+        if (root.has("goalsJson")) {
+            prefs.setGoalsJson(root.optString("goalsJson", ""))
+        }
+        if (root.has("storeTabsJson")) {
+            prefs.setStoreTabsJson(root.optString("storeTabsJson", ""))
+        }
+        if (root.has("userEmail")) {
+            prefs.setUserEmail(root.optString("userEmail", ""))
         }
         seedDefaultsIfNeeded()
         MasarifiWidgetUpdater.refresh(context)

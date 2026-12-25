@@ -71,6 +71,7 @@ import com.masarifi.app.ui.screens.HouseholdScreen
 import com.masarifi.app.ui.screens.IgnoredCardsScreen
 import com.masarifi.app.ui.screens.MerchantRulesScreen
 import com.masarifi.app.ui.screens.MissedMessagesScreen
+import com.masarifi.app.ui.screens.GoalsAndTabsScreen
 import com.masarifi.app.ui.screens.NotesScreen
 import com.masarifi.app.ui.screens.OnboardingScreen
 import com.masarifi.app.ui.screens.RulesAndTestScreen
@@ -276,7 +277,7 @@ private fun LockScreen(
 }
 
 private enum class AppRoute {
-    WALLET, BILLS, STATS, NOTES, ACCOUNTS, SETTINGS, RULES, AUTO_TRACKING, IGNORED, MERCHANT_RULES, BUDGETS_DEBTS, HOUSEHOLD, MISSED_MESSAGES
+    WALLET, BILLS, STATS, NOTES, ACCOUNTS, SETTINGS, RULES, AUTO_TRACKING, IGNORED, MERCHANT_RULES, BUDGETS_DEBTS, HOUSEHOLD, MISSED_MESSAGES, GOALS_TABS
 }
 
 @Composable
@@ -296,6 +297,8 @@ private fun MasarifiShell(
     val lastSmsIngestAt by vm.lastSmsIngestAt.collectAsStateWithLifecycle()
     val lastNotifIngestAt by vm.lastNotifIngestAt.collectAsStateWithLifecycle()
     val notesJson by vm.notesJson.collectAsStateWithLifecycle()
+    val goalsJson by vm.goalsJson.collectAsStateWithLifecycle()
+    val storeTabsJson by vm.storeTabsJson.collectAsStateWithLifecycle()
     val budgets by vm.budgets.collectAsStateWithLifecycle()
     val debts by vm.debts.collectAsStateWithLifecycle()
     val themeMode by vm.themeMode.collectAsStateWithLifecycle()
@@ -315,6 +318,7 @@ private fun MasarifiShell(
     val roastEnabled by vm.roastEnabled.collectAsStateWithLifecycle()
     val filterChips by vm.filterChips.collectAsStateWithLifecycle()
     val userName by vm.userName.collectAsStateWithLifecycle()
+    val userEmail by vm.userEmail.collectAsStateWithLifecycle()
     val defaultAccountId by vm.defaultAccountId.collectAsStateWithLifecycle()
     val paidCommitments by vm.paidCommitments.collectAsStateWithLifecycle()
     val pausedCommitments by vm.pausedCommitments.collectAsStateWithLifecycle()
@@ -334,7 +338,8 @@ private fun MasarifiShell(
             AppRoute.MERCHANT_RULES,
             AppRoute.BUDGETS_DEBTS,
             AppRoute.HOUSEHOLD,
-            AppRoute.MISSED_MESSAGES -> AppRoute.SETTINGS
+            AppRoute.MISSED_MESSAGES,
+            AppRoute.GOALS_TABS -> AppRoute.SETTINGS
             else -> AppRoute.WALLET
         }
     }
@@ -416,6 +421,7 @@ private fun MasarifiShell(
                 )
                 AppRoute.SETTINGS -> SettingsScreen(
                     userName = userName,
+                    userEmail = userEmail,
                     themeMode = themeMode,
                     appLanguage = appLanguage,
                     biometricEnabled = biometricEnabled,
@@ -429,6 +435,7 @@ private fun MasarifiShell(
                     roastEnabled = roastEnabled,
                     monthStartDay = monthStartDay,
                     onUserNameChange = vm::setUserName,
+                    onUserEmailChange = vm::setUserEmail,
                     onThemeChange = vm::setThemeMode,
                     onLanguageChange = vm::setAppLanguage,
                     onBiometricChange = vm::setBiometricEnabled,
@@ -447,9 +454,12 @@ private fun MasarifiShell(
                     onOpenMerchantRules = { route = AppRoute.MERCHANT_RULES },
                     onOpenBudgetsDebts = { route = AppRoute.BUDGETS_DEBTS },
                     onOpenHousehold = { vm.clearStatus(); route = AppRoute.HOUSEHOLD },
+                    onOpenGoalsTabs = { route = AppRoute.GOALS_TABS },
                     onExportCsv = { vm.exportCsv(context) },
                     onExportHtml = { vm.exportHtml(context) },
+                    onExportPdf = { vm.exportPdf(context) },
                     onExportBackup = { vm.exportJsonBackup(context) },
+                    onEmailBackup = { pass -> vm.emailBackup(context, userEmail, pass) },
                     statusMessage = statusMessage,
                     onRefreshFxRates = vm::refreshFxRates,
                     onSaveBackupFile = { uri, pass -> vm.saveBackupToUri(context, uri, pass) },
@@ -505,6 +515,13 @@ private fun MasarifiShell(
                     onDismiss = vm::dismissIgnoredMessage,
                     onCreateRule = { route = AppRoute.RULES },
                     onBack = { route = AppRoute.WALLET }
+                )
+                AppRoute.GOALS_TABS -> GoalsAndTabsScreen(
+                    goalsJson = goalsJson,
+                    storeTabsJson = storeTabsJson,
+                    onSaveGoalsJson = vm::setGoalsJson,
+                    onSaveStoreTabsJson = vm::setStoreTabsJson,
+                    onBack = { route = AppRoute.SETTINGS }
                 )
             }
         }

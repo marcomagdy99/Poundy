@@ -513,6 +513,7 @@ private fun SummaryCard(title: String, value: String, color: Color, modifier: Mo
 @Composable
 fun SettingsScreen(
     userName: String = "",
+    userEmail: String = "",
     themeMode: ThemeMode,
     appLanguage: String = "en",
     biometricEnabled: Boolean,
@@ -526,6 +527,7 @@ fun SettingsScreen(
     roastEnabled: Boolean = false,
     monthStartDay: Int = 1,
     onUserNameChange: (String) -> Unit = {},
+    onUserEmailChange: (String) -> Unit = {},
     onThemeChange: (ThemeMode) -> Unit,
     onLanguageChange: (String) -> Unit = {},
     onBiometricChange: (Boolean) -> Unit,
@@ -544,9 +546,12 @@ fun SettingsScreen(
     onOpenMerchantRules: () -> Unit = {},
     onOpenBudgetsDebts: () -> Unit = {},
     onOpenHousehold: () -> Unit = {},
+    onOpenGoalsTabs: () -> Unit = {},
     onExportCsv: () -> Unit = {},
     onExportHtml: () -> Unit = {},
+    onExportPdf: () -> Unit = {},
     onExportBackup: () -> Unit = {},
+    onEmailBackup: (String) -> Unit = {},
     statusMessage: String? = null,
     onRefreshFxRates: () -> Unit = {},
     onSaveBackupFile: (Uri, String) -> Unit = { _, _ -> },
@@ -600,6 +605,7 @@ fun SettingsScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Your Name", fontWeight = FontWeight.Bold)
                     var nameInput by remember(userName) { mutableStateOf(userName) }
+                    var emailInput by remember(userEmail) { mutableStateOf(userEmail) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(
                             value = nameInput,
@@ -610,10 +616,18 @@ fun SettingsScreen(
                         )
                         Button(onClick = {
                             onUserNameChange(nameInput)
+                            onUserEmailChange(emailInput)
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            Toast.makeText(context, "Name saved ✓", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Saved ✓", Toast.LENGTH_SHORT).show()
                         }) { Text("Save") }
                     }
+                    OutlinedTextField(
+                        value = emailInput,
+                        onValueChange = { emailInput = it },
+                        label = { Text("Backup Email (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }
@@ -703,6 +717,20 @@ fun SettingsScreen(
                         }
                         Switch(checked = autoCaptureEnabled, onCheckedChange = onAutoCaptureChange)
                     }
+                }
+            }
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenGoalsTabs),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(tr("Goals & Store Tabs", "أهداف الادخار وحساب المحلات", "Sparziele & Laden-Konten", "Objectifs & ardoises"), fontWeight = FontWeight.Bold)
+                        Text(tr("Savings targets & running credit at local shops", "أهداف تحويش ورصيد مفتوح عند البقال أو الصيدلية", "Sparziele & offene Beträge in Läden", "Objectifs et ardoises locales"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Icon(Icons.Outlined.ChevronRight, contentDescription = null)
                 }
             }
         }
@@ -860,6 +888,7 @@ fun SettingsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = onExportCsv, modifier = Modifier.weight(1f)) { Text("CSV") }
                         OutlinedButton(onClick = onExportHtml, modifier = Modifier.weight(1f)) { Text("HTML") }
+                        OutlinedButton(onClick = onExportPdf, modifier = Modifier.weight(1f)) { Text("PDF") }
                         OutlinedButton(onClick = onExportBackup, modifier = Modifier.weight(1f)) { Text("Share") }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -872,6 +901,10 @@ fun SettingsScreen(
                             modifier = Modifier.weight(1f)
                         ) { Text("Restore File") }
                     }
+                    OutlinedButton(
+                        onClick = { onEmailBackup(backupPassword) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(tr("Send Backup to Email", "إرسال النسخة للإيميل", "Backup per E-Mail senden", "Envoyer par e-mail")) }
                     TextButton(onClick = { confirmReset = true }, modifier = Modifier.fillMaxWidth()) {
                         Text("Start Fresh - Reset All Data", color = ExpenseRed)
                     }

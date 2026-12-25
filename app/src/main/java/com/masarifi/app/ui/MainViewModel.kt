@@ -40,6 +40,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val lastSmsIngestAt = prefs.lastSmsIngestAt.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
     val lastNotifIngestAt = prefs.lastNotifIngestAt.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
     val notesJson = prefs.notesJson.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+    val goalsJson = prefs.goalsJson.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+    val storeTabsJson = prefs.storeTabsJson.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
     val budgets = repo.budgets.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val debts = repo.debts.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -59,6 +61,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val roastEnabled = prefs.roastEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     val filterChips = prefs.filterChips.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EgyptianPresets.defaultFilterChips)
     val userName = prefs.userName.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+    val userEmail = prefs.userEmail.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
     val defaultAccountId = prefs.defaultAccountId.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), -1L)
     val onboardingDone = prefs.onboardingDone.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
     val paidCommitments = prefs.paidCommitments.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
@@ -172,8 +175,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         DataExporter.shareTextReport(context, "Poundy Report (HTML)", html)
     }
 
+    fun exportPdf(context: Context) = viewModelScope.launch {
+        runCatching { DataExporter.sharePdfReport(context, repo.allTransactions(), repo.allAccounts()) }
+            .onFailure { _statusMessage.value = "PDF export failed: ${it.message}" }
+    }
+
     fun exportJsonBackup(context: Context) = viewModelScope.launch {
         DataExporter.shareTextReport(context, "Poundy Backup (JSON)", repo.buildJsonBackup())
+    }
+
+    fun emailBackup(context: Context, email: String, password: String) = viewModelScope.launch {
+        runCatching {
+            val raw = repo.buildJsonBackup()
+            val payload = if (password.isNotBlank()) com.masarifi.app.data.BackupCrypto.encrypt(raw, password) else raw
+            val dir = java.io.File(context.cacheDir, "reports").apply { mkdirs() }
+            val file = java.io.File(dir, "poundy_backup.json")
+            file.writeText(payload, Charsets.UTF_8)
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                context, "${context.packageName}.fileprovider", file
+            )
+            val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                type = "application/json"
+                if (email.isNotBlank()) putExtra(android.content.Intent.EXTRA_EMAIL, arrayOf(email.trim()))
+                putExtra(android.content.Intent.EXTRA_SUBJECT, "Poundy Backup")
+                putExtra(android.content.Intent.EXTRA_TEXT, "Attached is your Poundy backup file. Save it and restore from Settings > Restore File.")
+                putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(android.content.Intent.createChooser(intent, "Send Poundy Backup").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure {
+            _statusMessage.value = "Email backup failed: ${it.message}"
+        }
     }
 
     fun saveBackupToUri(context: Context, uri: android.net.Uri, password: String = "") = viewModelScope.launch {
@@ -248,6 +280,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setRoastEnabled(v: Boolean) = viewModelScope.launch { prefs.setRoastEnabled(v) }
     fun setFilterChips(v: String) = viewModelScope.launch { prefs.setFilterChips(v) }
     fun setUserName(v: String) = viewModelScope.launch { prefs.setUserName(v) }
+    fun setUserEmail(v: String) = viewModelScope.launch { prefs.setUserEmail(v) }
     fun setDefaultAccountId(id: Long) = viewModelScope.launch { prefs.setDefaultAccountId(id) }
     fun setOnboardingDone(v: Boolean) = viewModelScope.launch { prefs.setOnboardingDone(v) }
 
@@ -266,4 +299,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setAutoInstapayFee(v: Boolean) = viewModelScope.launch { prefs.setAutoInstapayFee(v) }
     fun setAppLanguage(code: String) = viewModelScope.launch { prefs.setAppLanguage(code) }
     fun setNotesJson(json: String) = viewModelScope.launch { prefs.setNotesJson(json) }
+    fun setGoalsJson(json: String) = viewModelScope.launch { prefs.setGoalsJson(json) }
+    fun setStoreTabsJson(json: String) = viewModelScope.launch { prefs.setStoreTabsJson(json) }
 }

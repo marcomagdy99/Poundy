@@ -1,5 +1,15 @@
 package com.masarifi.app.ui.screens
 
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,6 +40,9 @@ import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Label
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Checkbox
@@ -52,15 +65,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.masarifi.app.receiver.CommitmentReminderReceiver
+import com.masarifi.app.receiver.CommitmentReminderScheduler
 import com.masarifi.app.ui.ExpenseRed
+import com.masarifi.app.ui.formatShortDate
 import com.masarifi.app.ui.tr
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.util.Calendar
 
 data class NoteChecklistItem(
     val text: String,
@@ -75,7 +96,10 @@ data class PoundyNote(
     val items: List<NoteChecklistItem> = emptyList(),
     val colorIndex: Int = 0,
     val pinned: Boolean = false,
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val label: String = "",
+    val photoPath: String = "",
+    val reminderAt: Long = 0L
 )
 
 private val noteLightColors = listOf(
@@ -107,6 +131,9 @@ fun encodeNotesJson(notes: List<PoundyNote>): String {
             put("colorIndex", n.colorIndex)
             put("pinned", n.pinned)
             put("updatedAt", n.updatedAt)
+            put("label", n.label)
+            put("photoPath", n.photoPath)
+            put("reminderAt", n.reminderAt)
             val itemsArr = JSONArray()
             n.items.forEach { it ->
                 itemsArr.put(JSONObject().apply {
@@ -139,7 +166,10 @@ fun decodeNotesJson(raw: String): List<PoundyNote> = runCatching {
             items = parsedItems,
             colorIndex = o.optInt("colorIndex", 0).coerceIn(0, noteLightColors.lastIndex),
             pinned = o.optBoolean("pinned", false),
-            updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
+            updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
+            label = o.optString("label", ""),
+            photoPath = o.optString("photoPath", ""),
+            reminderAt = o.optLong("reminderAt", 0L)
         )
     }
 }.getOrDefault(emptyList())
@@ -152,18 +182,26 @@ fun NotesScreen(
     notesJson: String,
     onSaveNotesJson: (String) -> Unit
 ) {
+    val ctx = LocalContext.current
     val notes = remember(notesJson) { decodeNotesJson(notesJson) }
     var search by remember { mutableStateOf("") }
+    var selectedLabel by remember { mutableStateOf<String?>(null) }
     var editingNote by remember { mutableStateOf<PoundyNote?>(null) }
     var creatingNew by remember { mutableStateOf(false) }
 
-    val filtered = remember(notes, search) {
+    val allLabels = remember(notes) {
+        notes.map { it.label.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
+    }
+    val filtered = remember(notes, search, selectedLabel) {
         val q = search.trim()
         notes.filter { n ->
-            q.isEmpty() ||
+            val matchesLabel = selectedLabel == null || n.label.equals(selectedLabel, ignoreCase = true)
+            val matchesQuery = q.isEmpty() ||
                 n.title.contains(q, ignoreCase = true) ||
                 n.body.contains(q, ignoreCase = true) ||
+                n.label.contains(q, ignoreCase = true) ||
                 n.items.any { it.text.contains(q, ignoreCase = true) }
+            matchesLabel && matchesQuery
         }.sortedWith(compareByDescending<PoundyNote> { it.pinned }.thenByDescending { it.updatedAt })
     }
     val pinned = filtered.filter { it.pinned }
@@ -220,6 +258,25 @@ fun NotesScreen(
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
+                    if (allLabels.isNotEmpty()) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            item {
+                                FilterChip(
+                                    selected = selectedLabel == null,
+                                    onClick = { selectedLabel = null },
+                                    label = { Text(tr("All", "الكل", "Alle", "Tout")) }
+                                )
+                            }
+                            items(allLabels) { lbl ->
+                                FilterChip(
+                                    selected = selectedLabel == lbl,
+                                    onClick = { selectedLabel = if (selectedLabel == lbl) null else lbl },
+                                    leadingIcon = { Icon(Icons.Outlined.Label, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                                    label = { Text(lbl) }
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -296,6 +353,9 @@ fun NotesScreen(
             onSave = { saved ->
                 val list = notes.filterNot { it.id == saved.id } + saved.copy(updatedAt = System.currentTimeMillis())
                 persist(list)
+                if (saved.reminderAt > System.currentTimeMillis()) {
+                    scheduleNoteReminder(ctx, saved)
+                }
                 editingNote = null
             },
             onDelete = { id ->
@@ -344,6 +404,22 @@ private fun NoteGridCard(
                     )
                 }
             }
+            if (note.photoPath.isNotBlank()) {
+                val thumb = remember(note.photoPath) {
+                    runCatching { BitmapFactory.decodeFile(note.photoPath)?.asImageBitmap() }.getOrNull()
+                }
+                if (thumb != null) {
+                    Image(
+                        bitmap = thumb,
+                        contentDescription = "Note photo",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(92.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                    )
+                }
+            }
             if (note.isChecklist && note.items.isNotEmpty()) {
                 note.items.take(5).forEach { item ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -376,6 +452,37 @@ private fun NoteGridCard(
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
                 )
             }
+            if (note.label.isNotBlank() || note.reminderAt > 0L) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (note.label.isNotBlank()) {
+                        Text(
+                            "#${note.label}",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    if (note.reminderAt > 0L) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Outlined.NotificationsActive,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(Modifier.width(2.dp))
+                            Text(
+                                formatShortDate(note.reminderAt),
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -389,6 +496,7 @@ private fun NoteEditorDialog(
     onSave: (PoundyNote) -> Unit,
     onDelete: (Long) -> Unit
 ) {
+    val ctx = LocalContext.current
     var title by remember { mutableStateOf(initial.title) }
     var body by remember { mutableStateOf(initial.body) }
     var isChecklist by remember { mutableStateOf(initial.isChecklist) }
@@ -396,6 +504,12 @@ private fun NoteEditorDialog(
     var newItemText by remember { mutableStateOf("") }
     var colorIndex by remember { mutableStateOf(initial.colorIndex) }
     var pinned by remember { mutableStateOf(initial.pinned) }
+    var label by remember { mutableStateOf(initial.label) }
+    var photoPath by remember { mutableStateOf(initial.photoPath) }
+    var reminderAt by remember { mutableStateOf(initial.reminderAt) }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) photoPath = saveNotePhotoCopy(ctx, uri) ?: photoPath
+    }
 
     FullScreenFormDialog(
         title = if (isNew) tr("New Note", "ملاحظة جديدة", "Neue Notiz", "Nouvelle note")
@@ -413,7 +527,10 @@ private fun NoteEditorDialog(
                     isChecklist = isChecklist,
                     items = items.filter { it.text.isNotBlank() },
                     colorIndex = colorIndex,
-                    pinned = pinned
+                    pinned = pinned,
+                    label = label.trim(),
+                    photoPath = photoPath,
+                    reminderAt = reminderAt
                 )
             )
         },
@@ -531,5 +648,124 @@ private fun NoteEditorDialog(
                 }
             }
         }
+
+        // Label / Folder
+        androidx.compose.material3.OutlinedTextField(
+            value = label,
+            onValueChange = { label = it },
+            label = { Text(tr("Label / Folder (optional)", "تصنيف / مجلد (اختياري)", "Label / Ordner (optional)", "Étiquette / Dossier")) },
+            leadingIcon = { Icon(Icons.Outlined.Label, contentDescription = null) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        // Photo attachment
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.OutlinedButton(
+                onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Outlined.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (photoPath.isBlank()) tr("Attach Photo", "إرفاق صورة", "Foto anhängen", "Joindre photo") else tr("Change Photo", "تغيير الصورة", "Foto ändern", "Changer photo"))
+            }
+            if (photoPath.isNotBlank()) {
+                TextButton(onClick = { photoPath = "" }) { Text(tr("Remove", "حذف", "Entfernen", "Retirer"), color = ExpenseRed) }
+            }
+        }
+        if (photoPath.isNotBlank()) {
+            val bmp = remember(photoPath) {
+                runCatching { BitmapFactory.decodeFile(photoPath)?.asImageBitmap() }.getOrNull()
+            }
+            if (bmp != null) {
+                Image(
+                    bitmap = bmp,
+                    contentDescription = "Note photo",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(150.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                )
+            }
+        }
+
+        // Reminder presets
+        Text(
+            tr("REMINDER", "تذكير", "ERINNERUNG", "RAPPEL"),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.8.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item {
+                FilterChip(selected = reminderAt == 0L, onClick = { reminderAt = 0L }, label = { Text(tr("None", "بدون", "Aus", "Aucun")) })
+            }
+            item {
+                FilterChip(
+                    selected = false,
+                    onClick = { reminderAt = System.currentTimeMillis() + 3_600_000L },
+                    label = { Text(tr("In 1 hour", "بعد ساعة", "In 1 Std", "Dans 1 h")) }
+                )
+            }
+            item {
+                FilterChip(
+                    selected = false,
+                    onClick = {
+                        reminderAt = Calendar.getInstance().apply {
+                            add(Calendar.DAY_OF_YEAR, 1)
+                            set(Calendar.HOUR_OF_DAY, 9)
+                            set(Calendar.MINUTE, 0)
+                            set(Calendar.SECOND, 0)
+                        }.timeInMillis
+                    },
+                    label = { Text(tr("Tomorrow 9 AM", "غداً 9 ص", "Morgen 9 Uhr", "Demain 9 h")) }
+                )
+            }
+            item {
+                FilterChip(
+                    selected = false,
+                    onClick = { reminderAt = System.currentTimeMillis() + 3L * 86_400_000L },
+                    label = { Text(tr("In 3 days", "بعد 3 أيام", "In 3 Tagen", "Dans 3 j")) }
+                )
+            }
+        }
+        if (reminderAt > 0L) {
+            Text(
+                "⏰ ${formatShortDate(reminderAt)}",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+private fun saveNotePhotoCopy(context: Context, uri: Uri): String? = runCatching {
+    val dir = File(context.filesDir, "note_photos").apply { mkdirs() }
+    val dest = File(dir, "note_${System.currentTimeMillis()}.jpg")
+    context.contentResolver.openInputStream(uri)?.use { input ->
+        dest.outputStream().use { output -> input.copyTo(output) }
+    } ?: return null
+    dest.absolutePath
+}.getOrNull()
+
+fun scheduleNoteReminder(context: Context, note: PoundyNote) {
+    val alarm = context.getSystemService(AlarmManager::class.java) ?: return
+    val intent = Intent(context, CommitmentReminderReceiver::class.java).apply {
+        action = CommitmentReminderScheduler.ACTION_NOTE_REMINDER
+        putExtra("note_id", note.id)
+        putExtra("note_title", note.title.ifBlank { "Poundy Note" })
+        putExtra("note_body", note.body.take(120).ifBlank { note.items.firstOrNull()?.text.orEmpty() })
+    }
+    val pending = PendingIntent.getBroadcast(
+        context,
+        (note.id and 0x7FFF).toInt(),
+        intent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+    runCatching {
+        alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, note.reminderAt, pending)
     }
 }

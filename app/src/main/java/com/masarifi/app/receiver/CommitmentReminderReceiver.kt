@@ -17,6 +17,7 @@ import java.util.Calendar
 
 object CommitmentReminderScheduler {
     const val ACTION_CHECK_REMINDERS = "com.masarifi.app.ACTION_CHECK_REMINDERS"
+    const val ACTION_NOTE_REMINDER = "com.masarifi.app.ACTION_NOTE_REMINDER"
 
     fun scheduleDaily(context: Context) {
         val alarm = context.getSystemService(AlarmManager::class.java) ?: return
@@ -47,6 +48,29 @@ class CommitmentReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
             CommitmentReminderScheduler.scheduleDaily(context)
+            val app = context.applicationContext as? MasarifiApp
+            if (app != null) {
+                val pending = goAsync()
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        val json = app.prefs.notesJson.first()
+                        val notes = com.masarifi.app.ui.screens.decodeNotesJson(json)
+                        val now = System.currentTimeMillis()
+                        notes.filter { it.reminderAt > now }.forEach {
+                            com.masarifi.app.ui.screens.scheduleNoteReminder(context, it)
+                        }
+                    } finally {
+                        pending.finish()
+                    }
+                }
+            }
+            return
+        }
+        if (intent.action == CommitmentReminderScheduler.ACTION_NOTE_REMINDER) {
+            val id = (intent.getLongExtra("note_id", 1L) and 0x7FFF).toInt() + 9500
+            val title = intent.getStringExtra("note_title").orEmpty().ifBlank { "Poundy Note" }
+            val body = intent.getStringExtra("note_body").orEmpty()
+            TransactionNotifier.showAlert(context, id, "\uD83D\uDCDD $title", body)
             return
         }
         val app = context.applicationContext as? MasarifiApp ?: return

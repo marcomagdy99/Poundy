@@ -30,6 +30,7 @@ class AppPrefs(private val context: Context) {
     private val roastEnabledKey = booleanPreferencesKey("roast_enabled")
     private val filterChipsKey = stringPreferencesKey("filter_chips")
     private val userNameKey = stringPreferencesKey("user_name")
+    private val userEmailKey = stringPreferencesKey("user_email")
     private val defaultAccountIdKey = androidx.datastore.preferences.core.longPreferencesKey("default_account_id")
     private val onboardingDoneKey = booleanPreferencesKey("onboarding_done")
     private val paidCommitmentsKey = stringPreferencesKey("paid_commitments")
@@ -39,6 +40,8 @@ class AppPrefs(private val context: Context) {
     private val lastSmsIngestKey = androidx.datastore.preferences.core.longPreferencesKey("last_sms_ingest_at")
     private val lastNotifIngestKey = androidx.datastore.preferences.core.longPreferencesKey("last_notif_ingest_at")
     private val notesJsonKey = stringPreferencesKey("poundy_notes_json")
+    private val goalsJsonKey = stringPreferencesKey("poundy_goals_json")
+    private val storeTabsJsonKey = stringPreferencesKey("poundy_store_tabs_json")
 
     val themeMode: Flow<ThemeMode> = context.dataStore.data.map { prefs ->
         runCatching { ThemeMode.valueOf(prefs[themeKey] ?: ThemeMode.SYSTEM.name) }
@@ -61,6 +64,7 @@ class AppPrefs(private val context: Context) {
     val roastEnabled: Flow<Boolean> = context.dataStore.data.map { it[roastEnabledKey] ?: false }
     val filterChips: Flow<String> = context.dataStore.data.map { it[filterChipsKey] ?: EgyptianPresets.defaultFilterChips }
     val userName: Flow<String> = context.dataStore.data.map { it[userNameKey] ?: "" }
+    val userEmail: Flow<String> = context.dataStore.data.map { it[userEmailKey] ?: "" }
     val defaultAccountId: Flow<Long> = context.dataStore.data.map { it[defaultAccountIdKey] ?: -1L }
     val onboardingDone: Flow<Boolean> = context.dataStore.data.map { it[onboardingDoneKey] ?: false }
     val paidCommitments: Flow<String> = context.dataStore.data.map { it[paidCommitmentsKey] ?: "" }
@@ -70,6 +74,8 @@ class AppPrefs(private val context: Context) {
     val lastSmsIngestAt: Flow<Long> = context.dataStore.data.map { it[lastSmsIngestKey] ?: 0L }
     val lastNotifIngestAt: Flow<Long> = context.dataStore.data.map { it[lastNotifIngestKey] ?: 0L }
     val notesJson: Flow<String> = context.dataStore.data.map { it[notesJsonKey] ?: "" }
+    val goalsJson: Flow<String> = context.dataStore.data.map { it[goalsJsonKey] ?: "" }
+    val storeTabsJson: Flow<String> = context.dataStore.data.map { it[storeTabsJsonKey] ?: "" }
 
     suspend fun setThemeMode(mode: ThemeMode) { context.dataStore.edit { it[themeKey] = mode.name } }
     suspend fun setBiometricEnabled(v: Boolean) { context.dataStore.edit { it[biometricKey] = v } }
@@ -87,6 +93,7 @@ class AppPrefs(private val context: Context) {
     suspend fun setRoastEnabled(v: Boolean) { context.dataStore.edit { it[roastEnabledKey] = v } }
     suspend fun setFilterChips(v: String) { context.dataStore.edit { it[filterChipsKey] = v } }
     suspend fun setUserName(v: String) { context.dataStore.edit { it[userNameKey] = v.trim() } }
+    suspend fun setUserEmail(v: String) { context.dataStore.edit { it[userEmailKey] = v.trim() } }
     suspend fun setDefaultAccountId(id: Long) { context.dataStore.edit { it[defaultAccountIdKey] = id } }
     suspend fun setOnboardingDone(v: Boolean) { context.dataStore.edit { it[onboardingDoneKey] = v } }
     suspend fun setPaidCommitments(v: String) { context.dataStore.edit { it[paidCommitmentsKey] = v } }
@@ -96,4 +103,6 @@ class AppPrefs(private val context: Context) {
     suspend fun setLastSmsIngestAt(ts: Long) { context.dataStore.edit { it[lastSmsIngestKey] = ts } }
     suspend fun setLastNotifIngestAt(ts: Long) { context.dataStore.edit { it[lastNotifIngestKey] = ts } }
     suspend fun setNotesJson(json: String) { context.dataStore.edit { it[notesJsonKey] = json } }
+    suspend fun setGoalsJson(json: String) { context.dataStore.edit { it[goalsJsonKey] = json } }
+    suspend fun setStoreTabsJson(json: String) { context.dataStore.edit { it[storeTabsJsonKey] = json } }
 }

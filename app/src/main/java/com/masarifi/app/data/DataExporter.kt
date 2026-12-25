@@ -2,10 +2,16 @@ package com.masarifi.app.data
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.pdf.PdfDocument
+import androidx.core.content.FileProvider
 import com.masarifi.app.data.model.AccountEntity
 import com.masarifi.app.data.model.TransactionEntity
+import com.masarifi.app.data.model.TransactionType
 import com.masarifi.app.ui.formatEgp
 import com.masarifi.app.ui.formatShortDate
+import java.io.File
 
 object DataExporter {
     fun shareTextReport(context: Context, title: String, content: String) {
@@ -46,5 +52,57 @@ object DataExporter {
             <table><tr><th>Date</th><th>Type</th><th>Amount</th><th>Category</th><th>Merchant</th></tr>$rows</table>
             </body></html>
         """.trimIndent()
+    }
+
+    /** Generates a clean A4 PDF report using Android's built-in PdfDocument and shares it. */
+    fun sharePdfReport(context: Context, transactions: List<TransactionEntity>, accounts: List<AccountEntity>) {
+        val doc = PdfDocument()
+        val pageInfo = PdfDocument.PageInfo.Builder(595, 842, 1).create()
+        val page = doc.startPage(pageInfo)
+        val canvas = page.canvas
+
+        val titlePaint = Paint().apply { textSize = 18f; isFakeBoldText = true; color = Color.rgb(14, 116, 144) }
+        val boldPaint = Paint().apply { textSize = 11f; isFakeBoldText = true; color = Color.BLACK }
+        val bodyPaint = Paint().apply { textSize = 10f; color = Color.DKGRAY }
+
+        var y = 48f
+        canvas.drawText("Poundy Expense Report", 40f, y, titlePaint)
+        y += 22f
+        val totalBal = accounts.filter { !it.excludeFromTotal }.sumOf { it.balance }
+        val totalOut = transactions.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+        val totalIn = transactions.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
+        canvas.drawText("Balance: ${formatEgp(totalBal)}   |   In: ${formatEgp(totalIn)}   |   Out: ${formatEgp(totalOut)}", 40f, y, boldPaint)
+        y += 24f
+
+        canvas.drawText("Date", 40f, y, boldPaint)
+        canvas.drawText("Type", 120f, y, boldPaint)
+        canvas.drawText("Amount", 195f, y, boldPaint)
+        canvas.drawText("Category", 285f, y, boldPaint)
+        canvas.drawText("Merchant", 385f, y, boldPaint)
+        y += 14f
+
+        transactions.take(40).forEach { t ->
+            if (y > 800f) return@forEach
+            canvas.drawText(formatShortDate(t.timestamp), 40f, y, bodyPaint)
+            canvas.drawText(t.type.name.take(8), 120f, y, bodyPaint)
+            canvas.drawText(formatEgp(kotlin.math.abs(t.amount), showDecimals = false), 195f, y, bodyPaint)
+            canvas.drawText(t.category.take(14), 285f, y, bodyPaint)
+            canvas.drawText(t.merchant.take(22), 385f, y, bodyPaint)
+            y += 16f
+        }
+        doc.finishPage(page)
+
+        val dir = File(context.cacheDir, "reports").apply { mkdirs() }
+        val file = File(dir, "Poundy_Report.pdf")
+        file.outputStream().use { doc.writeTo(it) }
+        doc.close()
+
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/pdf"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(Intent.createChooser(intent, "Share Poundy PDF Report").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
