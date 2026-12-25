@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Wallet
 import androidx.compose.material3.Button
@@ -70,6 +71,7 @@ import com.masarifi.app.ui.screens.HouseholdScreen
 import com.masarifi.app.ui.screens.IgnoredCardsScreen
 import com.masarifi.app.ui.screens.MerchantRulesScreen
 import com.masarifi.app.ui.screens.MissedMessagesScreen
+import com.masarifi.app.ui.screens.NotesScreen
 import com.masarifi.app.ui.screens.OnboardingScreen
 import com.masarifi.app.ui.screens.RulesAndTestScreen
 import com.masarifi.app.ui.screens.SettingsScreen
@@ -274,7 +276,7 @@ private fun LockScreen(
 }
 
 private enum class AppRoute {
-    WALLET, BILLS, STATS, ACCOUNTS, SETTINGS, RULES, AUTO_TRACKING, IGNORED, MERCHANT_RULES, BUDGETS_DEBTS, HOUSEHOLD, MISSED_MESSAGES
+    WALLET, BILLS, STATS, NOTES, ACCOUNTS, SETTINGS, RULES, AUTO_TRACKING, IGNORED, MERCHANT_RULES, BUDGETS_DEBTS, HOUSEHOLD, MISSED_MESSAGES
 }
 
 @Composable
@@ -293,6 +295,7 @@ private fun MasarifiShell(
     val ignoredMessages by vm.ignoredMessages.collectAsStateWithLifecycle()
     val lastSmsIngestAt by vm.lastSmsIngestAt.collectAsStateWithLifecycle()
     val lastNotifIngestAt by vm.lastNotifIngestAt.collectAsStateWithLifecycle()
+    val notesJson by vm.notesJson.collectAsStateWithLifecycle()
     val budgets by vm.budgets.collectAsStateWithLifecycle()
     val debts by vm.debts.collectAsStateWithLifecycle()
     val themeMode by vm.themeMode.collectAsStateWithLifecycle()
@@ -321,7 +324,7 @@ private fun MasarifiShell(
     val statusMessage by vm.statusMessage.collectAsStateWithLifecycle()
 
     var route by remember { mutableStateOf(AppRoute.WALLET) }
-    val showBottomBar = route == AppRoute.WALLET || route == AppRoute.BILLS || route == AppRoute.STATS
+    val showBottomBar = route == AppRoute.WALLET || route == AppRoute.BILLS || route == AppRoute.STATS || route == AppRoute.NOTES
 
     BackHandler(enabled = route != AppRoute.WALLET) {
         route = when (route) {
@@ -343,6 +346,7 @@ private fun MasarifiShell(
                     NavigationBarItem(selected = route == AppRoute.WALLET, onClick = { route = AppRoute.WALLET }, icon = { Icon(Icons.Outlined.Wallet, contentDescription = null) }, label = { Text(tr("Wallet", "المحفظة", "Wallet", "Portefeuille")) })
                     NavigationBarItem(selected = route == AppRoute.BILLS, onClick = { route = AppRoute.BILLS }, icon = { Icon(Icons.AutoMirrored.Outlined.ReceiptLong, contentDescription = null) }, label = { Text(tr("Bills", "الفواتير", "Rechnungen", "Factures")) })
                     NavigationBarItem(selected = route == AppRoute.STATS, onClick = { route = AppRoute.STATS }, icon = { Icon(Icons.Outlined.BarChart, contentDescription = null) }, label = { Text(tr("Stats", "الإحصائيات", "Statistik", "Stats")) })
+                    NavigationBarItem(selected = route == AppRoute.NOTES, onClick = { route = AppRoute.NOTES }, icon = { Icon(Icons.Outlined.EditNote, contentDescription = null) }, label = { Text(tr("Notes", "ملاحظات", "Notizen", "Notes")) })
                 }
             }
         }
@@ -394,6 +398,7 @@ private fun MasarifiShell(
                     onDelete = vm::deleteCommitment
                 )
                 AppRoute.STATS -> StatsScreen(transactions = transactions, monthStartDay = monthStartDay, hideAmounts = privacyMode)
+                AppRoute.NOTES -> NotesScreen(notesJson = notesJson, onSaveNotesJson = vm::setNotesJson)
                 AppRoute.ACCOUNTS -> AccountsScreen(
                     accounts = accounts,
                     transactions = transactions,

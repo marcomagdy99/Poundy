@@ -39,6 +39,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val ignoredMessages = repo.ignoredMessages.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val lastSmsIngestAt = prefs.lastSmsIngestAt.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
     val lastNotifIngestAt = prefs.lastNotifIngestAt.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
+    val notesJson = prefs.notesJson.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
     val budgets = repo.budgets.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val debts = repo.debts.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -264,4 +265,5 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun setAutoInstapayFee(v: Boolean) = viewModelScope.launch { prefs.setAutoInstapayFee(v) }
     fun setAppLanguage(code: String) = viewModelScope.launch { prefs.setAppLanguage(code) }
+    fun setNotesJson(json: String) = viewModelScope.launch { prefs.setNotesJson(json) }
 }

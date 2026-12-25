@@ -1032,56 +1032,51 @@ fun RulesAndTestScreen(
         var debit by remember { mutableStateOf(EgyptianPresets.defaultDebitKeywords) }
         var credit by remember { mutableStateOf(EgyptianPresets.defaultCreditKeywords) }
 
-        AlertDialog(
-            onDismissRequest = { showAddRule = false; onClearPreview() },
-            title = { Text("New Bank Rule") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = bankName, onValueChange = { bankName = it }, label = { Text("Bank Name") }, singleLine = true)
-                    OutlinedTextField(value = senders, onValueChange = { senders = it }, label = { Text("Sender Aliases (comma)") }, singleLine = true)
-                    OutlinedTextField(value = debit, onValueChange = { debit = it }, label = { Text("Debit Keywords") }, maxLines = 2)
-                    OutlinedTextField(value = credit, onValueChange = { credit = it }, label = { Text("Credit Keywords") }, maxLines = 2)
-                    OutlinedButton(
-                        onClick = {
-                            onPreviewRule(
-                                ParserRuleEntity(
-                                    bankName = bankName.ifBlank { "Preview" },
-                                    senderPatterns = senders,
-                                    debitKeywords = debit,
-                                    creditKeywords = credit,
-                                    ignoreKeywords = EgyptianPresets.defaultIgnoreKeywords
-                                )
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Preview on last 500 SMS") }
-                    rulePreview?.let { hits ->
-                        Text(
-                            if (hits.isEmpty()) "0 matches in last 500 SMS."
-                            else "Matched ${hits.size} SMS:\n" + hits.take(5).joinToString("\n"),
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    if (bankName.isBlank()) return@Button
-                    onSaveRule(
+        FullScreenFormDialog(
+            title = "New Bank Rule",
+            confirmLabel = "Save Rule",
+            onDismiss = { showAddRule = false; onClearPreview() },
+            onConfirm = {
+                if (bankName.isBlank()) return@FullScreenFormDialog
+                onSaveRule(
+                    ParserRuleEntity(
+                        bankName = bankName,
+                        senderPatterns = senders,
+                        debitKeywords = debit,
+                        creditKeywords = credit,
+                        ignoreKeywords = EgyptianPresets.defaultIgnoreKeywords
+                    )
+                )
+                onClearPreview()
+                showAddRule = false
+            }
+        ) {
+            OutlinedTextField(value = bankName, onValueChange = { bankName = it }, label = { Text("Bank Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = senders, onValueChange = { senders = it }, label = { Text("Sender Aliases (comma)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = debit, onValueChange = { debit = it }, label = { Text("Debit Keywords") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = credit, onValueChange = { credit = it }, label = { Text("Credit Keywords") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+            OutlinedButton(
+                onClick = {
+                    onPreviewRule(
                         ParserRuleEntity(
-                            bankName = bankName,
+                            bankName = bankName.ifBlank { "Preview" },
                             senderPatterns = senders,
                             debitKeywords = debit,
                             creditKeywords = credit,
                             ignoreKeywords = EgyptianPresets.defaultIgnoreKeywords
                         )
                     )
-                    onClearPreview()
-                    showAddRule = false
-                }) { Text("Save") }
-            },
-            dismissButton = { TextButton(onClick = { showAddRule = false; onClearPreview() }) { Text("Cancel") } }
-        )
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Preview on last 500 SMS") }
+            rulePreview?.let { hits ->
+                Text(
+                    if (hits.isEmpty()) "0 matches in last 500 SMS."
+                    else "Matched ${hits.size} SMS:\n" + hits.take(5).joinToString("\n"),
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
 }

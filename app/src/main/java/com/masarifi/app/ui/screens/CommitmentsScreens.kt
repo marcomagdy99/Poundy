@@ -621,133 +621,148 @@ private fun SimpleCommitmentDialog(
     var remindDays by remember { mutableStateOf("1") }
     var note by remember { mutableStateOf("") }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Add ${kind.label}") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true)
-                OutlinedTextField(
-                    value = amountText,
-                    onValueChange = { amountText = it },
-                    label = { Text(if (kind == CommitmentKind.BANK_CERTIFICATE) "Principal ($currency)" else "Amount ($currency)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true
-                )
-                if (kind == CommitmentKind.SUBSCRIPTION || kind == CommitmentKind.BANK_CERTIFICATE || kind == CommitmentKind.SALARY) {
-                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(EgyptianPresets.supportedCurrencies) { cur ->
-                            androidx.compose.material3.FilterChip(selected = currency == cur, onClick = { currency = cur }, label = { Text(cur) })
-                        }
-                    }
-                    if (currency != "EGP") {
-                        OutlinedTextField(
-                            value = fxRateText,
-                            onValueChange = { fxRateText = it },
-                            label = { Text("1 $currency in EGP") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true
-                        )
-                    }
-                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(listOf("WEEKLY", "MONTHLY", "QUARTERLY", "YEARLY")) { c ->
-                            androidx.compose.material3.FilterChip(selected = cycle == c, onClick = { cycle = c }, label = { Text(c.lowercase().replaceFirstChar { it.uppercase() }) })
-                        }
-                    }
-                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(listOf("ME" to "Me", "SMS" to "Bank SMS", "AUTO" to "Poundy")) { (k, label) ->
-                            androidx.compose.material3.FilterChip(selected = whoAdds == k, onClick = { whoAdds = k }, label = { Text(label) })
-                        }
-                    }
-                    OutlinedTextField(
-                        value = remindDays,
-                        onValueChange = { remindDays = it.filter(Char::isDigit).take(1) },
-                        label = { Text("Remind days before (1/2/3/7)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true
-                    )
+    FullScreenFormDialog(
+        title = "Add ${kind.label}",
+        confirmLabel = "Save",
+        onDismiss = onDismiss,
+        onConfirm = {
+            val rawAmount = amountText.toDoubleOrNull() ?: return@FullScreenFormDialog
+            val annualRate = rateText.toDoubleOrNull() ?: 0.0
+            val amount = if (kind == CommitmentKind.BANK_CERTIFICATE && annualRate > 0.0) {
+                val divisor = when (cycle) {
+                    "WEEKLY" -> 52.0
+                    "QUARTERLY" -> 4.0
+                    "YEARLY" -> 1.0
+                    else -> 12.0
                 }
+                rawAmount * (annualRate / 100.0) / divisor
+            } else rawAmount
+            val dueDay = (dueDayText.toIntOrNull() ?: 1).coerceIn(1, 28)
+            val rate = if (currency == "EGP") 1.0 else (fxRateText.toDoubleOrNull() ?: 1.0)
+            onSave(
+                CommitmentEntity(
+                    kind = kind,
+                    title = title.ifBlank { kind.label },
+                    provider = preset?.name ?: "",
+                    amount = amount,
+                    dueDay = dueDay,
+                    totalMonths = monthsText.toIntOrNull() ?: 0,
+                    interestRate = rateText.toDoubleOrNull() ?: 0.0,
+                    colorHex = preset?.colorHex ?: 0xFF0E7490,
+                    billingCycle = cycle,
+                    whoAdds = whoAdds,
+                    remindDaysBefore = remindDays.toIntOrNull() ?: 1,
+                    currency = currency,
+                    exchangeRate = rate,
+                    note = note
+                )
+            )
+        }
+    ) {
+        OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            value = amountText,
+            onValueChange = { amountText = it },
+            label = { Text(if (kind == CommitmentKind.BANK_CERTIFICATE) "Principal ($currency)" else "Amount ($currency)") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (kind == CommitmentKind.SUBSCRIPTION || kind == CommitmentKind.BANK_CERTIFICATE || kind == CommitmentKind.SALARY) {
+            Text("CURRENCY", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(EgyptianPresets.supportedCurrencies) { cur ->
+                    androidx.compose.material3.FilterChip(selected = currency == cur, onClick = { currency = cur }, label = { Text(cur) })
+                }
+            }
+            if (currency != "EGP") {
+                OutlinedTextField(
+                    value = fxRateText,
+                    onValueChange = { fxRateText = it },
+                    label = { Text("1 $currency in EGP") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            Text("BILLING CYCLE", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(listOf("WEEKLY", "MONTHLY", "QUARTERLY", "YEARLY")) { c ->
+                    androidx.compose.material3.FilterChip(selected = cycle == c, onClick = { cycle = c }, label = { Text(c.lowercase().replaceFirstChar { it.uppercase() }) })
+                }
+            }
+            Text("WHO ADDS IT?", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(listOf("ME" to "Me", "SMS" to "Bank SMS", "AUTO" to "Poundy")) { (k, label) ->
+                    androidx.compose.material3.FilterChip(selected = whoAdds == k, onClick = { whoAdds = k }, label = { Text(label) })
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = dueDayText,
                     onValueChange = { dueDayText = it.filter(Char::isDigit).take(2) },
-                    label = { Text("Day of month (1-28)") },
+                    label = { Text("Day (1-28)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
                 )
-                if (kind == CommitmentKind.INSTALLMENT) {
-                    OutlinedTextField(
-                        value = monthsText,
-                        onValueChange = { monthsText = it.filter(Char::isDigit) },
-                        label = { Text("Remaining months") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true
-                    )
-                }
-                if (kind == CommitmentKind.BANK_CERTIFICATE) {
-                    OutlinedTextField(
-                        value = rateText,
-                        onValueChange = { rateText = it },
-                        label = { Text("Annual Interest Rate (%)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true
-                    )
-                    val principal = amountText.toDoubleOrNull() ?: 0.0
-                    val annualRate = rateText.toDoubleOrNull() ?: 0.0
-                    val divisor = when (cycle) {
-                        "WEEKLY" -> 52.0
-                        "QUARTERLY" -> 4.0
-                        "YEARLY" -> 1.0
-                        else -> 12.0
-                    }
-                    if (principal > 0 && annualRate > 0) {
-                        Text(
-                            "Payout per ${cycle.lowercase()}: ${formatEgp(principal * (annualRate / 100.0) / divisor)}",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = IncomeGreen
-                        )
-                    }
-                }
-                OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Notes (optional)") }, singleLine = true)
+                OutlinedTextField(
+                    value = remindDays,
+                    onValueChange = { remindDays = it.filter(Char::isDigit).take(1) },
+                    label = { Text("Remind days") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
             }
-        },
-        confirmButton = {
-            Button(onClick = {
-                val rawAmount = amountText.toDoubleOrNull() ?: return@Button
-                val annualRate = rateText.toDoubleOrNull() ?: 0.0
-                val amount = if (kind == CommitmentKind.BANK_CERTIFICATE && annualRate > 0.0) {
-                    val divisor = when (cycle) {
-                        "WEEKLY" -> 52.0
-                        "QUARTERLY" -> 4.0
-                        "YEARLY" -> 1.0
-                        else -> 12.0
-                    }
-                    rawAmount * (annualRate / 100.0) / divisor
-                } else rawAmount
-                val dueDay = (dueDayText.toIntOrNull() ?: 1).coerceIn(1, 28)
-                val rate = if (currency == "EGP") 1.0 else (fxRateText.toDoubleOrNull() ?: 1.0)
-                onSave(
-                    CommitmentEntity(
-                        kind = kind,
-                        title = title.ifBlank { kind.label },
-                        provider = preset?.name ?: "",
-                        amount = amount,
-                        dueDay = dueDay,
-                        totalMonths = monthsText.toIntOrNull() ?: 0,
-                        interestRate = rateText.toDoubleOrNull() ?: 0.0,
-                        colorHex = preset?.colorHex ?: 0xFF0E7490,
-                        billingCycle = cycle,
-                        whoAdds = whoAdds,
-                        remindDaysBefore = remindDays.toIntOrNull() ?: 1,
-                        currency = currency,
-                        exchangeRate = rate,
-                        note = note
-                    )
+        } else {
+            OutlinedTextField(
+                value = dueDayText,
+                onValueChange = { dueDayText = it.filter(Char::isDigit).take(2) },
+                label = { Text("Day of month (1-28)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (kind == CommitmentKind.INSTALLMENT) {
+            OutlinedTextField(
+                value = monthsText,
+                onValueChange = { monthsText = it.filter(Char::isDigit) },
+                label = { Text("Remaining months") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (kind == CommitmentKind.BANK_CERTIFICATE) {
+            OutlinedTextField(
+                value = rateText,
+                onValueChange = { rateText = it },
+                label = { Text("Annual Interest Rate (%)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            val principal = amountText.toDoubleOrNull() ?: 0.0
+            val annualRate = rateText.toDoubleOrNull() ?: 0.0
+            val divisor = when (cycle) {
+                "WEEKLY" -> 52.0
+                "QUARTERLY" -> 4.0
+                "YEARLY" -> 1.0
+                else -> 12.0
+            }
+            if (principal > 0 && annualRate > 0) {
+                Text(
+                    "Payout per ${cycle.lowercase()}: ${formatEgp(principal * (annualRate / 100.0) / divisor)}",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = IncomeGreen
                 )
-            }) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
+            }
+        }
+        OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Notes (optional)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+    }
 }
 
 @Composable

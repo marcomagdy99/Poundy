@@ -189,57 +189,53 @@ fun MissedMessagesScreen(
         val cats = if (type == TransactionType.INCOME) EgyptianPresets.incomeCategories else EgyptianPresets.expenseCategories
         var category by remember(msg.id, type) { mutableStateOf(cats.first()) }
 
-        AlertDialog(
-            onDismissRequest = { converting = null },
-            title = { Text(tr("Convert to transaction", "تحويل لمعاملة", "In Buchung umwandeln", "Convertir en transaction")) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(TransactionType.EXPENSE, TransactionType.INCOME).forEach { t ->
-                            FilterChip(selected = type == t, onClick = { type = t }, label = { Text(t.name) })
-                        }
-                    }
-                    OutlinedTextField(
-                        value = amountText,
-                        onValueChange = { amountText = it },
-                        label = { Text("Amount (EGP)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = merchant,
-                        onValueChange = { merchant = it },
-                        label = { Text("Merchant") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (accounts.isNotEmpty()) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(accounts) { acc ->
-                                FilterChip(selected = accountId == acc.id, onClick = { accountId = acc.id }, label = { Text(acc.name) })
-                            }
-                        }
-                    }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(cats) { cat ->
-                            FilterChip(selected = category == cat, onClick = { category = cat }, label = { Text(cat) })
-                        }
+        FullScreenFormDialog(
+            title = tr("Convert to transaction", "تحويل لمعاملة", "In Buchung umwandeln", "Convertir en transaction"),
+            confirmLabel = tr("Save", "حفظ", "Speichern", "Enregistrer"),
+            onDismiss = { converting = null },
+            onConfirm = {
+                val amt = amountText.toDoubleOrNull() ?: return@FullScreenFormDialog
+                if (amt <= 0.0 || accountId == 0L) return@FullScreenFormDialog
+                onConvert(msg.id, accountId, type, amt, category, merchant, note)
+                converting = null
+            }
+        ) {
+            Text("TYPE", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(TransactionType.EXPENSE, TransactionType.INCOME).forEach { t ->
+                    FilterChip(selected = type == t, onClick = { type = t }, label = { Text(t.name) })
+                }
+            }
+            OutlinedTextField(
+                value = amountText,
+                onValueChange = { amountText = it },
+                label = { Text("Amount (EGP)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = merchant,
+                onValueChange = { merchant = it },
+                label = { Text("Merchant") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (accounts.isNotEmpty()) {
+                Text("ACCOUNT", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(accounts) { acc ->
+                        FilterChip(selected = accountId == acc.id, onClick = { accountId = acc.id }, label = { Text(acc.name) })
                     }
                 }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    val amt = amountText.toDoubleOrNull() ?: return@Button
-                    if (amt <= 0.0 || accountId == 0L) return@Button
-                    onConvert(msg.id, accountId, type, amt, category, merchant, note)
-                    converting = null
-                }) { Text(tr("Save", "حفظ", "Speichern", "Enregistrer")) }
-            },
-            dismissButton = {
-                TextButton(onClick = { converting = null }) { Text(tr("Cancel", "إلغاء", "Abbrechen", "Annuler")) }
             }
-        )
+            Text("CATEGORY", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(cats) { cat ->
+                    FilterChip(selected = category == cat, onClick = { category = cat }, label = { Text(cat) })
+                }
+            }
+        }
     }
 }
 

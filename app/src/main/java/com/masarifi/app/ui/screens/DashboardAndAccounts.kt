@@ -1312,90 +1312,83 @@ private fun AddTransactionDialog(
         }
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Add Transaction") },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.TRANSFER).forEach { t ->
-                        FilterChip(
-                            selected = type == t,
-                            onClick = { type = t },
-                            label = { Text(t.name.lowercase().replaceFirstChar { it.uppercase() }) }
-                        )
-                    }
-                }
-                OutlinedTextField(
-                    value = amountText,
-                    onValueChange = { amountText = it },
-                    label = { Text("Amount (EGP)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+    FullScreenFormDialog(
+        title = "Add Transaction",
+        confirmLabel = "Save Transaction",
+        onDismiss = onDismiss,
+        onConfirm = {
+            val amount = amountText.toDoubleOrNull() ?: return@FullScreenFormDialog
+            if (amount <= 0) return@FullScreenFormDialog
+            onSave(accountId, type, amount, category, merchant, note, if (type == TransactionType.TRANSFER) toAccountId else null, photoPath, tripTag)
+        }
+    ) {
+        Text("TYPE", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.TRANSFER).forEach { t ->
+                FilterChip(
+                    selected = type == t,
+                    onClick = { type = t },
+                    label = { Text(t.name.lowercase().replaceFirstChar { it.uppercase() }) }
                 )
-                Text(if (type == TransactionType.TRANSFER) "From Account" else "Account", fontSize = 12.sp)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(accounts) { acc ->
-                        FilterChip(
-                            selected = accountId == acc.id,
-                            onClick = { accountId = acc.id },
-                            label = { Text(acc.name) }
-                        )
-                    }
-                }
-                if (type == TransactionType.TRANSFER) {
-                    Text("To Account", fontSize = 12.sp)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(accounts.filter { it.id != accountId }) { acc ->
-                            FilterChip(
-                                selected = toAccountId == acc.id,
-                                onClick = { toAccountId = acc.id },
-                                label = { Text(acc.name) }
-                            )
-                        }
-                    }
-                } else {
-                    Text("Category", fontSize = 12.sp)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(categories) { c ->
-                            FilterChip(selected = category == c, onClick = { category = c }, label = { Text(c) })
-                        }
-                    }
-                }
-                OutlinedTextField(value = merchant, onValueChange = { merchant = it }, label = { Text("Merchant / Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Note (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = tripTag, onValueChange = { tripTag = it }, label = { Text("Trip tag (optional, e.g. Dahab)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(
-                        onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Outlined.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (photoPath.isBlank()) "Attach Photo" else "Change Photo")
-                    }
-                    if (photoPath.isNotBlank()) {
-                        TextButton(onClick = { photoPath = "" }) { Text("Remove", color = ExpenseRed) }
-                    }
-                }
-                if (photoPath.isNotBlank()) {
-                    TxPhotoPreview(photoPath)
+            }
+        }
+        OutlinedTextField(
+            value = amountText,
+            onValueChange = { amountText = it },
+            label = { Text("Amount (EGP)") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Text(if (type == TransactionType.TRANSFER) "FROM ACCOUNT" else "ACCOUNT", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(accounts) { acc ->
+                FilterChip(
+                    selected = accountId == acc.id,
+                    onClick = { accountId = acc.id },
+                    label = { Text(acc.name) }
+                )
+            }
+        }
+        if (type == TransactionType.TRANSFER) {
+            Text("TO ACCOUNT", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(accounts.filter { it.id != accountId }) { acc ->
+                    FilterChip(
+                        selected = toAccountId == acc.id,
+                        onClick = { toAccountId = acc.id },
+                        label = { Text(acc.name) }
+                    )
                 }
             }
-        },
-        confirmButton = {
-            Button(onClick = {
-                val amount = amountText.toDoubleOrNull() ?: return@Button
-                if (amount <= 0) return@Button
-                onSave(accountId, type, amount, category, merchant, note, if (type == TransactionType.TRANSFER) toAccountId else null, photoPath, tripTag)
-            }) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
+        } else {
+            Text("CATEGORY", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(categories) { c ->
+                    FilterChip(selected = category == c, onClick = { category = c }, label = { Text(c) })
+                }
+            }
+        }
+        OutlinedTextField(value = merchant, onValueChange = { merchant = it }, label = { Text("Merchant / Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Note (optional)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = tripTag, onValueChange = { tripTag = it }, label = { Text("Trip tag (optional, e.g. Dahab)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(
+                onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Outlined.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (photoPath.isBlank()) "Attach Photo" else "Change Photo")
+            }
+            if (photoPath.isNotBlank()) {
+                TextButton(onClick = { photoPath = "" }) { Text("Remove", color = ExpenseRed) }
+            }
+        }
+        if (photoPath.isNotBlank()) {
+            TxPhotoPreview(photoPath)
+        }
+    }
 }
 
 @Composable
@@ -1417,64 +1410,58 @@ private fun EditTransactionDialog(
             photoPath = saveTxPhotoCopy(ctx, uri) ?: photoPath
         }
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("${tx.merchant} • ${formatEgp(tx.amount)}") },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+    FullScreenFormDialog(
+        title = "${tx.merchant} • ${formatEgp(kotlin.math.abs(tx.amount))}",
+        confirmLabel = "Save Changes",
+        onDismiss = onDismiss,
+        onConfirm = { onSaveDetails(selectedCategory, note, tripTag, photoPath) },
+        secondaryAction = {
+            TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
+                Text("Delete Transaction", color = ExpenseRed)
+            }
+        }
+    ) {
+        Text("CATEGORY", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(cats) { cat ->
+                FilterChip(
+                    selected = selectedCategory == cat,
+                    onClick = { selectedCategory = cat },
+                    label = { Text(cat) }
+                )
+            }
+        }
+        OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Note") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = tripTag, onValueChange = { tripTag = it }, label = { Text("Trip tag (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(
+                onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                modifier = Modifier.weight(1f)
             ) {
-                Text("Category", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(cats) { cat ->
-                        FilterChip(
-                            selected = selectedCategory == cat,
-                            onClick = { selectedCategory = cat },
-                            label = { Text(cat) }
-                        )
-                    }
-                }
-                OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Note") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = tripTag, onValueChange = { tripTag = it }, label = { Text("Trip tag (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(
-                        onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Outlined.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (photoPath.isBlank()) "Attach Photo" else "Change Photo")
-                    }
-                    if (photoPath.isNotBlank()) {
-                        TextButton(onClick = { photoPath = "" }) { Text("Remove", color = ExpenseRed) }
-                    }
-                }
-                if (photoPath.isNotBlank()) {
-                    TxPhotoPreview(photoPath)
-                }
-                if (tx.type != TransactionType.TRANSFER) {
-                    OutlinedButton(onClick = onMarkTransfer, modifier = Modifier.fillMaxWidth()) {
-                        Text("Mark as Internal Transfer")
-                    }
-                }
-                if (tx.rawMessage.isNotBlank()) {
-                    Text(
-                        "Source (${tx.source.name}): ${tx.rawMessage}",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Icon(Icons.Outlined.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (photoPath.isBlank()) "Attach Photo" else "Change Photo")
             }
-        },
-        confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TextButton(onClick = onDelete) { Text("Delete", color = ExpenseRed) }
-                Button(onClick = { onSaveDetails(selectedCategory, note, tripTag, photoPath) }) { Text("Save") }
+            if (photoPath.isNotBlank()) {
+                TextButton(onClick = { photoPath = "" }) { Text("Remove", color = ExpenseRed) }
             }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } }
-    )
+        }
+        if (photoPath.isNotBlank()) {
+            TxPhotoPreview(photoPath)
+        }
+        if (tx.type != TransactionType.TRANSFER) {
+            OutlinedButton(onClick = onMarkTransfer, modifier = Modifier.fillMaxWidth()) {
+                Text("Mark as Internal Transfer")
+            }
+        }
+        if (tx.rawMessage.isNotBlank()) {
+            Text(
+                "Source (${tx.source.name}): ${tx.rawMessage}",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
 }
 
 @Composable
