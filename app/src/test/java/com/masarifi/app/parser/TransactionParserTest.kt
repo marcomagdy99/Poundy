@@ -86,6 +86,56 @@ class TransactionParserTest {
     }
 
     @Test
+    fun parsesRealVodafoneCashDebitSms() {
+        val vfAccounts = accounts + AccountEntity(
+            id = 3,
+            name = "Vodafone Cash",
+            bankKey = "vfcash",
+            type = AccountType.MOBILE_WALLET,
+            balance = 658.29,
+            last4 = "1475",
+            senderAliases = "VF-Cash,VodafoneCash,Vodafone,فودافون كاش"
+        )
+        val sms = """
+            تم خصم مبلغ 150 جنيه إلى رقم 01010381611 المسجل بإسم Ahmed Mohamed على رقم محفظتك 01090741475.
+            رصيدك الحالي: 508.29 جنيه
+            تاريخ العملية: 21:52 23-12-26
+            رقم العملية: 027189347846
+            تابع كل مصروفاتك من تاريخ المعاملات على أبلكيشن أنا فودافون http://vf.eg/vfcash
+        """.trimIndent()
+        val res = TransactionParser.parse(
+            sender = "VF-Cash",
+            body = sms,
+            packageName = "",
+            rules = rules,
+            accounts = vfAccounts
+        )
+        assertTrue("Arabic debit SMS must not be dropped as a promo: $res", res is ParseOutcome.Matched)
+        val matched = res as ParseOutcome.Matched
+        assertEquals(TransactionType.EXPENSE, matched.type)
+        assertEquals(150.0, matched.amount, 0.001)
+        assertEquals("Ahmed Mohamed", matched.merchant)
+        assertEquals(3L, matched.matchedAccountId)
+        assertEquals("1475", matched.last4)
+    }
+
+    @Test
+    fun parsesRealNbeDebitSms() {
+        val res = TransactionParser.parse(
+            sender = "NBE",
+            body = "تم خصم مبلغ 250.00 جنيه من حسابك لدى CARREFOUR",
+            packageName = "",
+            rules = rules,
+            accounts = accounts
+        )
+        assertTrue("Arabic debit SMS must not be dropped as a promo: $res", res is ParseOutcome.Matched)
+        val matched = res as ParseOutcome.Matched
+        assertEquals(TransactionType.EXPENSE, matched.type)
+        assertEquals(250.0, matched.amount, 0.001)
+        assertEquals("Groceries", matched.category)
+    }
+
+    @Test
     fun detectsInternalTransferMatch() {
         val outgoing = TransactionEntity(
             id = 10,

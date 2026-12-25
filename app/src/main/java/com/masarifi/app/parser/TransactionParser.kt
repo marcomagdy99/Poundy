@@ -190,18 +190,23 @@ object TransactionParser {
             }
         }
 
-        val ignoreWords = splitCsv(matchedRule?.ignoreKeywords ?: EgyptianPresets.defaultIgnoreKeywords)
-        val blockedWord = ignoreWords.firstOrNull { lowerBody.contains(it) }
-        if (blockedWord != null) {
-            return ParseOutcome.Ignored("Blocked by safety/promo filter: \"$blockedWord\"")
-        }
-
         // Try structured Egyptian bank templates first for sharper amount/merchant/card extraction.
         val tplHit = egyptTemplates.firstNotNullOfOrNull { tpl ->
             val m = tpl.regex.find(text) ?: return@firstNotNullOfOrNull null
             val amt = m.groupValues.getOrNull(tpl.amountGroup)?.replace(",", "")?.toDoubleOrNull()
                 ?.takeIf { it > 0.0 } ?: return@firstNotNullOfOrNull null
             Triple(tpl, m, amt)
+        }
+
+        // The promo/OTP filter only guards the generic keyword fallback below. A bank template hit is a
+        // real transaction alert, and Arabic debit alerts share words with marketing texts (خصم), so a
+        // template hit must never be dropped as a promo.
+        if (tplHit == null) {
+            val ignoreWords = splitCsv(matchedRule?.ignoreKeywords ?: EgyptianPresets.defaultIgnoreKeywords)
+            val blockedWord = ignoreWords.firstOrNull { lowerBody.contains(it) }
+            if (blockedWord != null) {
+                return ParseOutcome.Ignored("Blocked by safety/promo filter: \"$blockedWord\"")
+            }
         }
 
         val type: TransactionType
