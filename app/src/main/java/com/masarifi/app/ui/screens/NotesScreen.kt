@@ -4,7 +4,24 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.Paint as AndroidPaint
+import android.graphics.Path as AndroidPath
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.material.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.outlined.Draw
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -522,6 +539,7 @@ private fun NoteEditorDialog(
     var reminderAt by remember { mutableStateOf(initial.reminderAt) }
     // Bottom toolbar drawer: "none" | "color" | "label" | "reminder"
     var activePanel by remember { mutableStateOf("none") }
+    var showDrawing by remember { mutableStateOf(false) }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) photoPath = saveNotePhotoCopy(ctx, uri) ?: photoPath
     }
@@ -841,6 +859,9 @@ private fun NoteEditorDialog(
                         IconButton(onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
                             Icon(Icons.Outlined.PhotoCamera, contentDescription = "Attach photo", tint = if (photoPath.isNotBlank()) MaterialTheme.colorScheme.primary else mutedColor)
                         }
+                        IconButton(onClick = { showDrawing = true }) {
+                            Icon(Icons.Outlined.Draw, contentDescription = "Draw", tint = mutedColor)
+                        }
                         IconButton(onClick = { activePanel = if (activePanel == "label") "none" else "label" }) {
                             Icon(Icons.AutoMirrored.Outlined.Label, contentDescription = "Label", tint = if (activePanel == "label" || label.isNotBlank()) MaterialTheme.colorScheme.primary else mutedColor)
                         }
@@ -852,7 +873,185 @@ private fun NoteEditorDialog(
             }
         }
     }
+
+    if (showDrawing) {
+        NoteDrawingDialog(
+            onDismiss = { showDrawing = false },
+            onSave = { path ->
+                photoPath = path
+                showDrawing = false
+            }
+        )
+    }
 }
+
+private data class DrawStroke(
+    val points: List<Offset>,
+    val color: Color,
+    val widthPx: Float
+)
+
+@Composable
+private fun NoteDrawingDialog(
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit
+) {
+    val ctx = LocalContext.current
+    val colors = listOf(Color(0xFF0F172A), Color(0xFF0284C7), Color(0xFFDC2626), Color(0xFF059669), Color(0xFFD97706))
+    var strokes by remember { mutableStateOf<List<DrawStroke>>(emptyList()) }
+    var currentPoints by remember { mutableStateOf<List<Offset>>(emptyList()) }
+    var selectedColor by remember { mutableStateOf(colors.first()) }
+    var strokeWidth by remember { mutableStateOf(8f) }
+    var canvasSize by remember { mutableStateOf(IntSize(1080, 1440)) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        Surface(modifier = Modifier.fillMaxSize(), color = Color.White) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Outlined.Close, contentDescription = "Cancel", tint = Color(0xFF0F172A))
+                    }
+                    Text(
+                        tr("Drawing", "رسم", "Zeichnung", "Dessin"),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        color = Color(0xFF0F172A),
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        enabled = strokes.isNotEmpty(),
+                        onClick = { strokes = strokes.dropLast(1) }
+                    ) {
+                        Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = "Undo", tint = if (strokes.isNotEmpty()) Color(0xFF0F172A) else Color.LightGray)
+                    }
+                    TextButton(onClick = { strokes = emptyList(); currentPoints = emptyList() }) {
+                        Text(tr("Clear", "مسح", "Leeren", "Effacer"), color = ExpenseRed)
+                    }
+                    IconButton(
+                        enabled = strokes.isNotEmpty(),
+                        onClick = {
+                            val saved = saveDrawingToPng(ctx, strokes, canvasSize)
+                            if (saved != null) onSave(saved) else onDismiss()
+                        }
+                    ) {
+                        Icon(Icons.Outlined.Check, contentDescription = "Save drawing", tint = if (strokes.isNotEmpty()) Color(0xFF0284C7) else Color.LightGray)
+                    }
+                }
+
+                Canvas(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .background(Color.White)
+                        .onSizeChanged { if (it.width > 0 && it.height > 0) canvasSize = it }
+                        .pointerInput(selectedColor, strokeWidth) {
+                            detectDragGestures(
+                                onDragStart = { offset -> currentPoints = listOf(offset) },
+                                onDrag = { change, _ ->
+                                    change.consume()
+                                    currentPoints = currentPoints + change.position
+                                },
+                                onDragEnd = {
+                                    if (currentPoints.size > 1) {
+                                        strokes = strokes + DrawStroke(currentPoints, selectedColor, strokeWidth)
+                                    }
+                                    currentPoints = emptyList()
+                                },
+                                onDragCancel = { currentPoints = emptyList() }
+                            )
+                        }
+                ) {
+                    val drawOne: (List<Offset>, Color, Float) -> Unit = { pts, col, w ->
+                        if (pts.size > 1) {
+                            val p = Path().apply {
+                                moveTo(pts.first().x, pts.first().y)
+                                for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
+                            }
+                            drawPath(p, color = col, style = Stroke(width = w, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                        }
+                    }
+                    strokes.forEach { drawOne(it.points, it.color, it.widthPx) }
+                    drawOne(currentPoints, selectedColor, strokeWidth)
+                }
+
+                Surface(color = Color(0xFFF1F5F9)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            colors.forEach { c ->
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .background(c)
+                                        .border(
+                                            width = if (selectedColor == c) 3.dp else 1.dp,
+                                            color = if (selectedColor == c) Color(0xFF0284C7) else Color.White,
+                                            shape = CircleShape
+                                        )
+                                        .clickable { selectedColor = c }
+                                )
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(5f to "S", 10f to "M", 18f to "L").forEach { (w, lbl) ->
+                                FilterChip(
+                                    selected = strokeWidth == w,
+                                    onClick = { strokeWidth = w },
+                                    label = { Text(lbl, fontSize = 11.sp) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun saveDrawingToPng(context: Context, strokes: List<DrawStroke>, size: IntSize): String? = runCatching {
+    val w = size.width.coerceIn(300, 1600)
+    val h = size.height.coerceIn(300, 2400)
+    val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val canvas = AndroidCanvas(bitmap)
+    canvas.drawColor(android.graphics.Color.WHITE)
+    val sx = w.toFloat() / size.width.coerceAtLeast(1)
+    val sy = h.toFloat() / size.height.coerceAtLeast(1)
+    strokes.forEach { s ->
+        if (s.points.size < 2) return@forEach
+        val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+            color = s.color.toArgb()
+            style = AndroidPaint.Style.STROKE
+            strokeWidth = s.widthPx * ((sx + sy) / 2f)
+            strokeCap = AndroidPaint.Cap.ROUND
+            strokeJoin = AndroidPaint.Join.ROUND
+        }
+        val path = AndroidPath().apply {
+            moveTo(s.points.first().x * sx, s.points.first().y * sy)
+            for (i in 1 until s.points.size) lineTo(s.points[i].x * sx, s.points[i].y * sy)
+        }
+        canvas.drawPath(path, paint)
+    }
+    val dir = File(context.filesDir, "note_photos").apply { mkdirs() }
+    val dest = File(dir, "draw_${System.currentTimeMillis()}.png")
+    dest.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 95, it) }
+    bitmap.recycle()
+    dest.absolutePath
+}.getOrNull()
 
 private fun saveNotePhotoCopy(context: Context, uri: Uri): String? = runCatching {
     val dir = File(context.filesDir, "note_photos").apply { mkdirs() }
