@@ -288,4 +288,71 @@ class TransactionParserTest {
         assertEquals("Haba A Abouelela", res.merchant)
         assertEquals(3L, res.matchedAccountId)
     }
+
+    @Test
+    fun orangeBundleOfferIsNotATransactionOrNewBankSender() {
+        // Real false positive reported from Orange012: a future subscription offer.
+        val body = "ليك 300 ميجابـ3.0 جنيه صالحة لمدة3ايام. للاشتراك كلم #257# " +
+            "ولو اشتركت من ابليكيشن اورنج هيجيلك هدية ببلاش من 012 https://myo.orange.eg/CYO"
+        val res = TransactionParser.parse("Orange012", body, "", rules, accounts)
+        assertTrue("offer must be ignored: $res", res is ParseOutcome.Ignored)
+        assertTrue(TransactionParser.isPromotionalOffer(body))
+        assertTrue(!TransactionParser.looksLikeTransactionAlert(body))
+    }
+
+    @Test
+    fun telecomOffersFromOtherCarriersAreIgnored() {
+        val offers = listOf(
+            // Vodafone-style, Arabic-Indic digits
+            "ليك ٥٠٠ ميجا بـ٥ جنيه صالحة لمدة ٧ أيام، للاشتراك اطلب #2000#",
+            // Etisalat-style discount offer that bare خصم wording used to record as expense
+            "خصم 50 جنيه على باقة الانترنت الجديدة، اشترك الان من خلال التطبيق واحصل على هدية",
+            // WE-style
+            "عرض خاص: 10 جيجا بـ20 جنيه صالحة لمدة شهر. للاشتراك كلم 111 او حمل التطبيق",
+            // English offer
+            "Special offer: get 5 GB for EGP 25, valid for 7 days. Subscribe now and get a free gift"
+        )
+        for (body in offers) {
+            val res = TransactionParser.parse("Carrier", body, "", rules, accounts)
+            assertTrue("offer must be ignored: $body -> $res", res is ParseOutcome.Ignored)
+            assertTrue("offer must not nudge: $body", !TransactionParser.looksLikeTransactionAlert(body))
+        }
+    }
+
+    @Test
+    fun realOrangeCashDebitStillParses() {
+        val body = "تم خصم مبلغ 100 جنيه من محفظة اورنج كاش. رصيدك الحالي: 250.50 جنيه. " +
+            "رقم العملية: 123456789. تابع مصروفاتك من ابليكيشن اورنج https://myo.orange.eg"
+        val res = TransactionParser.parse("OrangeCash", body, "", rules, accounts)
+        assertTrue("executed wallet debit must parse: $res", res is ParseOutcome.Matched)
+        assertEquals(10000L, (res as ParseOutcome.Matched).amount)
+        assertTrue(!TransactionParser.isPromotionalOffer(body))
+        assertTrue(TransactionParser.looksLikeTransactionAlert(body))
+    }
+
+    @Test
+    fun realOrangeCashIncomingStillParses() {
+        val body = "تم استلام مبلغ 300 جنيه على محفظة اورنج كاش من رقم 01234567890. رصيدك الحالي: 550 جنيه"
+        val res = TransactionParser.parse("Orange012", body, "", rules, accounts)
+        assertTrue("executed wallet credit must parse: $res", res is ParseOutcome.Matched)
+        assertEquals(TransactionType.INCOME, (res as ParseOutcome.Matched).type)
+        assertEquals(30000L, res.amount)
+    }
+
+    @Test
+    fun executedSubscriptionRenewalIsNotAnOffer() {
+        // A renewal that already charged the user mentions validity, but it did happen.
+        val body = "تم تجديد باقتك وخصم 60 جنيه من رصيدك، الباقة صالحة لمدة 30 يوم"
+        assertTrue(!TransactionParser.isPromotionalOffer(body))
+        val res = TransactionParser.parse("Orange012", body, "", rules, accounts)
+        assertTrue("executed renewal must parse: $res", res is ParseOutcome.Matched)
+    }
+
+    @Test
+    fun unknownSenderExecutedAlertStillNudges() {
+        val body = "Your account was debited EGP 750.00. Available balance is EGP 12,300.00"
+        assertTrue(TransactionParser.looksLikeTransactionAlert(body))
+        val arabic = "تم خصم ٤٥٠ جنيه من حسابك لدى متجر. رصيدك الحالي ٩٠٠ جنيه"
+        assertTrue(TransactionParser.looksLikeTransactionAlert(arabic))
+    }
 }

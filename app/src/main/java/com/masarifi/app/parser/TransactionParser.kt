@@ -205,6 +205,10 @@ object TransactionParser {
         // The promo/OTP filter only guards the generic keyword fallback below. A bank template hit is a
         // real transaction alert, and Arabic debit alerts share words with marketing texts (خصم), so a
         // template hit must never be dropped as a promo.
+        if (tplHit == null && isPromotionalOffer(text)) {
+            return ParseOutcome.Ignored("Promotional offer, not an executed transaction")
+        }
+
         if (tplHit == null) {
             val ignoreWords = splitCsv(matchedRule?.ignoreKeywords ?: EgyptianPresets.defaultIgnoreKeywords)
             val blockedWord = ignoreWords.firstOrNull { lowerBody.contains(it) }
@@ -298,6 +302,79 @@ object TransactionParser {
             isAtmWithdrawal = isAtm,
             reportedBalance = reportedBalance
         )
+    }
+
+    /**
+     * True when a message is a telecom/marketing offer to subscribe in the future
+     * (data bundle price, validity period, USSD code, gift/freebie, "if you subscribe...")
+     * rather than a transaction that already happened. An executed-transaction marker
+     * (تم خصم/استلام/تجديد, رصيدك الحالي, رقم العملية, debited/received...) always wins,
+     * so real wallet alerts that carry a promo link in the tail are never blocked.
+     */
+    fun isPromotionalOffer(body: String): Boolean {
+        val t = normalizeForClassification(body)
+        if (executedMarkers.any { it.containsMatchIn(t) }) return false
+        val signals = offerSignals.count { it.containsMatchIn(t) }
+        return signals >= 2
+    }
+
+    /**
+     * True when an unparsed SMS genuinely looks like an executed bank/wallet alert, so it is
+     * worth nudging the user to create a rule for its sender. A bare amount in EGP is not
+     * enough: bundle prices in offers ("300 ميجا بـ3.0 جنيه") carry one too.
+     */
+    fun looksLikeTransactionAlert(body: String): Boolean {
+        if (isPromotionalOffer(body)) return false
+        val t = normalizeForClassification(body)
+        val hasMoney = Regex("""\d+(?:[.,]\d{1,2})?\s*(?:egp|le|جنيه|ج\.?م\.?)|(?:egp|le|جنيه|ج\.?م\.?)\s*\d""")
+            .containsMatchIn(t)
+        return hasMoney && executedMarkers.any { it.containsMatchIn(t) }
+    }
+
+    // Wording that a money movement already happened. Bare خصم/دفع nouns are excluded on
+    // purpose: offers say "خصم 50 جنيه على باقتك", real alerts say "تم خصم" or "خصم ... من حسابك".
+    private val executedMarkers = listOf(
+        Regex("""تم\s+(?:خصم|دفع|تحويل|استلام|ايداع|اضافه|سحب|شراء|تنفيذ|تجديد|الاشتراك|تفعيل|شحن)"""),
+        Regex("""لقد\s+(?:استلمت|تم)"""),
+        Regex("""(?:خصم|دفع|تحويل|سحب)\s+(?:مبلغ\s+)?[\d.,]+\s*(?:جنيه|ج\.?م\.?)\s+من\s+(?:حسابك|محفظتك|بطاقتك|رصيدك)"""),
+        Regex("""رصيدك\s+(?:الحالي|المتاح|بعد|الجديد)|الرصيد\s+(?:الحالي|المتاح|الجديد)"""),
+        Regex("""رقم\s+العمليه|تاريخ\s+العمليه|عمليه\s+(?:شراء|سحب|تحويل|دفع|ناجحه)"""),
+        Regex("""\b(?:debited|credited|deducted|withdrawn|received|deposited|charged|paid)\b"""),
+        Regex("""\b(?:purchase|payment|withdrawal|transfer)\s+of\b"""),
+        Regex("""\b(?:available\s+)?balance\s*(?:is|:|=)"""),
+        Regex("""card\s+(?:ending|no\.?|\*{2,})|بطاقتك|حسابك\s+رقم""")
+    )
+
+    // Future/conditional subscription-offer signals. Two or more, with no executed
+    // marker above, classify the message as an offer.
+    private val offerSignals = listOf(
+        Regex("""للاشتراك|اشترك\s+(?:الان|دلوقتي|في)|لو\s+اشتركت|عند\s+الاشتراك"""),
+        Regex("""صالحه\s+لمده|صلاحيه|لمده\s+\d+\s*(?:يوم|ايام|شهر|ساعه)"""),
+        Regex("""هديه|ببلاش|مجانا|هيجيلك|هتاخد|ستحصل|ليك\s+\d"""),
+        Regex("""\d+\s*(?:ميجا|جيجا|ميجابايت|جيجابايت|دقيقه|دقائق|وحده|وحدات)"""),
+        Regex("""[#*]\d{2,}[#*]"""),
+        Regex("""عرض\s+(?:خاص|جديد|حصري)|خصم\s+\d+\s*%|تخفيض"""),
+        Regex("""(?:كلم|اتصل\s+ب|اطلب|حمل\s+التطبيق|من\s+خلال\s+التطبيق|ابليكيشن)"""),
+        Regex("""https?://|www\."""),
+        Regex("""\b(?:subscribe|subscription\s+offer|special\s+offer|free\s+gift|valid\s+for|get\s+\d+\s*(?:mb|gb))\b"""),
+        Regex("""باقه\s+(?:انترنت|مكالمات|جديده)|باقات""")
+    )
+
+    private fun normalizeForClassification(input: String): String {
+        val latinDigits = StringBuilder(input.length)
+        for (ch in input) {
+            latinDigits.append(
+                when (ch) {
+                    in '٠'..'٩' -> '0' + (ch - '٠')
+                    in '۰'..'۹' -> '0' + (ch - '۰')
+                    'ـ' -> continue
+                    in 'ً'..'ٟ' -> continue
+                    else -> ch
+                }
+            )
+        }
+        return normalizeArabic(latinDigits.toString().lowercase(Locale.ROOT))
+            .replace(Regex("""\s+"""), " ")
     }
 
     fun extractReportedBalance(text: String): Long? {

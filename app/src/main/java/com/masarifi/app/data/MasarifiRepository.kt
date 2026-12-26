@@ -47,6 +47,11 @@ class MasarifiRepository(
     val debts: Flow<List<DebtEntity>> = db.debtDao().observeAll()
 
     suspend fun seedDefaultsIfNeeded() {
+        // Clean up promotional offers saved as missed messages before they were
+        // classified as offers, so they stop counting as unrecorded transactions.
+        db.ignoredMessageDao().getAll()
+            .filter { it.status == "new" && TransactionParser.isPromotionalOffer(it.rawText) }
+            .forEach { db.ignoredMessageDao().dismiss(it.id) }
         val existingBanks = db.parserRuleDao().getAll().map { it.bankName }.toSet()
         val missing = EgyptianPresets.defaultRules().filter { it.bankName !in existingBanks }
         if (missing.isNotEmpty()) {
@@ -357,7 +362,8 @@ class MasarifiRepository(
 
         val outcome = TransactionParser.parse(sender, body, packageName, rules, accounts, timestamp, ignored, mRules)
         if (outcome is ParseOutcome.Ignored) {
-            if (notify) {
+            // A subscription offer is not a missed transaction: don't save it or nudge.
+            if (notify && !TransactionParser.isPromotionalOffer(body)) {
                 db.ignoredMessageDao().insert(
                     IgnoredMessageEntity(
                         timestamp = timestamp,
@@ -370,9 +376,9 @@ class MasarifiRepository(
                     )
                 )
                 db.ignoredMessageDao().pruneToLast(500)
-                // If an ignored SMS looks like a real bank alert, nudge the user to add a rule.
-                val hasMoney = Regex("""(?i)\d+(?:[.,]\d{1,2})?\s*(?:EGP|LE|جنيه|ج\.?م\.?)""").containsMatchIn(body)
-                if (hasMoney && source == TransactionSource.SMS) {
+                // If an ignored SMS looks like a real executed bank alert, nudge the user
+                // to add a rule. A bare EGP amount is not enough (offer prices carry one).
+                if (source == TransactionSource.SMS && TransactionParser.looksLikeTransactionAlert(body)) {
                     TransactionNotifier.showAlert(
                         context,
                         9200 + (sender.hashCode() and 0xFF),
