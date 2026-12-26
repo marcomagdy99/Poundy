@@ -39,7 +39,7 @@ object TransactionParser {
         """(?i)(?:\*{2,}|x{2,}|ending(?:\s+with)?|card|كارت|بطاقة|حساب|account)\s*[:#\-]?\s*(\d{3,6})\b"""
     )
     private val merchantAtRegex = Regex(
-        """(?i)(?:at|from|to|merchant|لدى|من|إلى|الى)\s+([A-Za-z0-9\u0600-\u06FF &._\-]{2,28})"""
+        """(?i)(?:@\s*|(?:at|from|to|merchant|لدى|من|إلى|الى)\s+)([A-Za-z0-9\u0600-\u06FF &._\-]{2,28})"""
     )
     private val balanceRegex = Regex(
         """(?i)(?:avail(?:able)?\s*bal(?:ance)?|new\s*bal(?:ance)?|balance|bal|رصيدك(?:\s+الحالي|\s+المتاح)?|الرصيد(?:\s+الحالي|\s+المتاح)?)\s*(?:is|[:=\-]|هو)?\s*(?:EGP|LE|L\.E\.?|ج\.?م\.?|جنيه)?\s*([\d,]+(?:\.\d{1,2})?)"""
