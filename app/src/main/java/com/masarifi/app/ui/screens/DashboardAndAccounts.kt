@@ -577,7 +577,10 @@ fun DashboardScreen(
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    account.name,
+                                    if (account.id == defaultAccountId)
+                                        tr("Main Account", "الحساب الرئيسي", "Hauptkonto", "Compte principal")
+                                    else
+                                        account.name,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     fontWeight = FontWeight.SemiBold,
@@ -590,6 +593,14 @@ fun DashboardScreen(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp
                             )
+                            if (account.type == AccountType.CREDIT_CARD && account.creditSpent > 0L) {
+                                Text(
+                                    "-${formatEgp(account.creditSpent, hidden = hideAmounts)}",
+                                    color = ExpenseRed,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp
+                                )
+                            }
                             if (account.last4.isNotBlank()) {
                                 Text(
                                     "•••• ${account.last4}",
@@ -1140,6 +1151,7 @@ fun AccountsScreen(
                                     Text(account.name, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                                     Text(
                                         buildString {
+                                            if (account.id == defaultAccountId) append("Main Account • ")
                                             append(account.type.label)
                                             if (account.last4.isNotBlank()) append(" •••• ${account.last4}")
                                         },
