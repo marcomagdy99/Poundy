@@ -265,6 +265,33 @@ class TransactionParserTest {
     }
 
     @Test
+    fun parsesQnbEzabyDotBalSms() {
+        val qnbAccounts = accounts + AccountEntity(
+            id = 4,
+            name = "QNB",
+            bankKey = "qnb",
+            type = AccountType.BANK,
+            balance = 1483800L,
+            last4 = "8276",
+            senderAliases = "QNB,QNB Alahli,QNB EGYPT,QNBEgypt"
+        )
+        val sms = "Your Debit Card **8276 had a Successful transaction of EGP 234.64 @EZABY PH C082,your available bal.EGP14448.84 for lost/stolen card call 19700"
+        val res = TransactionParser.parse(
+            sender = "QNB EGYPT",
+            body = sms,
+            packageName = "",
+            rules = rules,
+            accounts = qnbAccounts
+        ) as ParseOutcome.Matched
+        assertEquals(TransactionType.EXPENSE, res.type)
+        assertEquals(23464L, res.amount)
+        assertEquals("EZABY PH C082", res.merchant)
+        assertEquals("8276", res.last4)
+        assertEquals(4L, res.matchedAccountId)
+        assertEquals(1444884L, res.reportedBalance)
+    }
+
+    @Test
     fun parsesQnbAtMerchantSms() {
         val qnbAccounts = accounts + AccountEntity(
             id = 4,

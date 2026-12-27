@@ -42,7 +42,7 @@ object TransactionParser {
         """(?i)(?:@\s*|(?:at|from|to|merchant|لدى|من|إلى|الى)\s+)([A-Za-z0-9\u0600-\u06FF &._\-]{2,28})"""
     )
     private val balanceRegex = Regex(
-        """(?i)(?:avail(?:able)?\s*bal(?:ance)?|new\s*bal(?:ance)?|balance|bal|رصيدك(?:\s+الحالي|\s+المتاح)?|الرصيد(?:\s+الحالي|\s+المتاح)?)\s*(?:is|[:=\-]|هو)?\s*(?:EGP|LE|L\.E\.?|ج\.?م\.?|جنيه)?\s*([\d,]+(?:\.\d{1,2})?)"""
+        """(?i)(?:avail(?:able)?\s*bal(?:ance)?|new\s*bal(?:ance)?|balance|bal|رصيدك(?:\s+الحالي|\s+المتاح)?|الرصيد(?:\s+الحالي|\s+المتاح)?)\s*(?:is|[:=\-.]|هو)?\s*(?:EGP|LE|L\.E\.?|ج\.?م\.?|جنيه)?\s*([\d,]+(?:\.\d{1,2})?)"""
     )
 
     // Structured bank SMS templates (inspired by sms-transaction-parser) checked before generic fallback.
