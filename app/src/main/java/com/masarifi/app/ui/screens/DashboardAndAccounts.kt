@@ -561,13 +561,18 @@ fun DashboardScreen(
                     Surface(
                         modifier = Modifier
                             .width(164.dp)
+                            .height(126.dp)
                             .clickable { selectedAccountId = account.id },
                         shape = RoundedCornerShape(18.dp),
                         color = MaterialTheme.colorScheme.surface,
                         border = if (isSelected) BorderStroke(1.5.dp, Color(account.colorHex)) else null,
                         shadowElevation = if (isSelected) 3.dp else 1.dp
                     ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(14.dp)
+                        ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 BankLogoBadge(
                                     bankKey = account.bankKey,
@@ -601,6 +606,7 @@ fun DashboardScreen(
                                     fontSize = 12.sp
                                 )
                             }
+                            Spacer(Modifier.weight(1f))
                             if (account.last4.isNotBlank()) {
                                 Text(
                                     "•••• ${account.last4}",
@@ -616,9 +622,9 @@ fun DashboardScreen(
                     Surface(
                         modifier = Modifier
                             .width(74.dp)
-                            .height(92.dp)
+                            .height(126.dp)
                             .clickable { showAccountDialog = true },
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(18.dp),
                         color = Color.Transparent,
                         border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
                     ) {
