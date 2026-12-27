@@ -124,9 +124,9 @@ class MainActivity : FragmentActivity() {
                 onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
             }
 
-            LaunchedEffect(biometricEnabled) {
-                if (!biometricEnabled) unlocked = true
-            }
+            // Removed LaunchedEffect that set unlocked = true on the initial default value (false)
+            // before DataStore finished loading biometricEnabled = true. The condition below already
+            // gates access whenever biometricEnabled is true.
 
             // Block screenshots & hide app preview in Recent Apps only when Privacy Mode is on.
             LaunchedEffect(privacyMode) {
