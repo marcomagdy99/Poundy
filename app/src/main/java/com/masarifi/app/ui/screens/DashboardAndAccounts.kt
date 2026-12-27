@@ -561,7 +561,7 @@ fun DashboardScreen(
                     Surface(
                         modifier = Modifier
                             .width(164.dp)
-                            .height(126.dp)
+                            .height(144.dp)
                             .clickable { selectedAccountId = account.id },
                         shape = RoundedCornerShape(18.dp),
                         color = MaterialTheme.colorScheme.surface,
@@ -592,7 +592,7 @@ fun DashboardScreen(
                                     fontSize = 14.sp
                                 )
                             }
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(8.dp))
                             Text(
                                 formatEgp(account.balance, hidden = hideAmounts),
                                 fontWeight = FontWeight.Bold,
@@ -622,7 +622,7 @@ fun DashboardScreen(
                     Surface(
                         modifier = Modifier
                             .width(74.dp)
-                            .height(126.dp)
+                            .height(144.dp)
                             .clickable { showAccountDialog = true },
                         shape = RoundedCornerShape(18.dp),
                         color = Color.Transparent,
