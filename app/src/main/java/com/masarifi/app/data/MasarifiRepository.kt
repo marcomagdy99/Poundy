@@ -398,7 +398,40 @@ class MasarifiRepository(
         if (db.transactionDao().countByFingerprintSince(parsed.fingerprint, dedupeSince) > 0) return null
 
         val defaultId = prefs.defaultAccountId.first()
-        val targetAccountId = parsed.matchedAccountId
+        var matchedId = parsed.matchedAccountId
+        if (matchedId == null && !parsed.last4.isNullOrBlank() && parsed.isCreditCard && notify) {
+            // Auto-create a new Credit Card account when an unknown card last4 arrives (like Say).
+            val preset = EgyptianPresets.banks.firstOrNull {
+                parsed.bankName.contains(it.name, ignoreCase = true) ||
+                    sender.contains(it.shortName, ignoreCase = true) ||
+                    sender.contains(it.key, ignoreCase = true)
+            }
+            // Start slightly ahead by this purchase so the adjustBalance(-amount) below lands on reportedBalance.
+            val seedBalance = if (parsed.reportedBalance != null && parsed.type == TransactionType.EXPENSE) {
+                parsed.reportedBalance + parsed.amount
+            } else {
+                parsed.reportedBalance ?: 0L
+            }
+            val newAcc = AccountEntity(
+                name = "${preset?.name ?: parsed.bankName} Credit Card",
+                bankKey = preset?.key ?: "other",
+                type = AccountType.CREDIT_CARD,
+                balance = seedBalance,
+                last4 = parsed.last4,
+                senderAliases = sender.ifBlank { preset?.senderAliases.orEmpty() },
+                colorHex = preset?.colorHex ?: 0xFF0369A1,
+                lastReportedBalance = parsed.reportedBalance,
+                lastReportedAt = if (parsed.reportedBalance != null) timestamp else 0L
+            )
+            matchedId = db.accountDao().insert(newAcc)
+            TransactionNotifier.showAlert(
+                context,
+                9300 + (parsed.last4.hashCode() and 0xFF),
+                "\uD83D\uDCB3 We added your credit card •••• ${parsed.last4}",
+                "It just paid ${formatEgp(parsed.amount)} at ${parsed.merchant}. Open Accounts to add its limit and due date."
+            )
+        }
+        val targetAccountId = matchedId
             ?: accounts.firstOrNull { it.id == defaultId }?.id
             ?: accounts.firstOrNull { it.type != AccountType.CASH }?.id
             ?: accounts.firstOrNull()?.id

@@ -265,6 +265,41 @@ class TransactionParserTest {
     }
 
     @Test
+    fun parsesRealQnbCreditCardOrangeSms() {
+        val qnbAccounts = accounts + AccountEntity(
+            id = 4,
+            name = "QNB",
+            bankKey = "qnb",
+            type = AccountType.BANK,
+            balance = 1446891L,
+            last4 = "8276",
+            senderAliases = "QNB,QNB Alahli,QNB EGYPT,QNBEgypt"
+        )
+        val sms = "Your Credit Card ****1076 had a Successful transaction of EGP 15 @Orange - Home Internet, your available bal.EGP 59985. For Inquiries call 19700."
+        val res = TransactionParser.parse(
+            sender = "QNB EGYPT",
+            body = sms,
+            packageName = "",
+            rules = rules,
+            accounts = qnbAccounts
+        ) as ParseOutcome.Matched
+        assertEquals(TransactionType.EXPENSE, res.type)
+        assertEquals(1500L, res.amount)
+        assertEquals("Orange - Home Internet", res.merchant)
+        assertEquals("1076", res.last4)
+        assertTrue(res.isCreditCard)
+        assertEquals(null, res.matchedAccountId) // Must NOT be stolen by debit card 8276!
+        assertEquals(5998500L, res.reportedBalance)
+    }
+
+    @Test
+    fun ignoresOrangeLineRechargeConfirmation() {
+        val sms = "تم شحن خطك بمبلغ15.00ج بنجاح. رصيدك الحالى  10.66ج .متنساش هدية الشحنة! كلم #012# او ادخل على My Orange واختار هديتك .."
+        val res = TransactionParser.parse("Orange", sms, "", rules, accounts)
+        assertTrue("carrier recharge confirmation must not double-count as a transaction: $res", res is ParseOutcome.Ignored)
+    }
+
+    @Test
     fun parsesQnbEzabyDotBalSms() {
         val qnbAccounts = accounts + AccountEntity(
             id = 4,

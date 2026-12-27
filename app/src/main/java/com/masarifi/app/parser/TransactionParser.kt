@@ -22,7 +22,8 @@ sealed class ParseOutcome {
         val matchedAccountName: String?,
         val fingerprint: String,
         val isAtmWithdrawal: Boolean = false,
-        val reportedBalance: Long? = null
+        val reportedBalance: Long? = null,
+        val isCreditCard: Boolean = false
     ) : ParseOutcome()
 
     data class Ignored(val reason: String) : ParseOutcome()
@@ -246,8 +247,13 @@ object TransactionParser {
             val debitWords = splitCsv(matchedRule?.debitKeywords ?: EgyptianPresets.defaultDebitKeywords)
             val creditWords = splitCsv(matchedRule?.creditKeywords ?: EgyptianPresets.defaultCreditKeywords)
 
-            val debitScore = debitWords.count { lowerBody.contains(it) }
-            val creditScore = creditWords.count { lowerBody.contains(it) }
+            // Strip card-type phrases before scoring direction so "Credit Card" never counts as INCOME.
+            val directionBody = lowerBody
+                .replace(Regex("""\bcredit\s+cards?\b"""), "")
+                .replace(Regex("""\bcredit\s+limit\b"""), "")
+
+            val debitScore = debitWords.count { directionBody.contains(it) }
+            val creditScore = creditWords.count { directionBody.contains(it) }
 
             type = when {
                 debitScore == 0 && creditScore == 0 ->
@@ -255,8 +261,8 @@ object TransactionParser {
                 debitScore > creditScore -> TransactionType.EXPENSE
                 creditScore > debitScore -> TransactionType.INCOME
                 else -> {
-                    val firstDebit = debitWords.mapNotNull { w -> lowerBody.indexOf(w).takeIf { it >= 0 } }.minOrNull() ?: Int.MAX_VALUE
-                    val firstCredit = creditWords.mapNotNull { w -> lowerBody.indexOf(w).takeIf { it >= 0 } }.minOrNull() ?: Int.MAX_VALUE
+                    val firstDebit = debitWords.mapNotNull { w -> directionBody.indexOf(w).takeIf { it >= 0 } }.minOrNull() ?: Int.MAX_VALUE
+                    val firstCredit = creditWords.mapNotNull { w -> directionBody.indexOf(w).takeIf { it >= 0 } }.minOrNull() ?: Int.MAX_VALUE
                     if (firstDebit <= firstCredit) TransactionType.EXPENSE else TransactionType.INCOME
                 }
             }
@@ -288,6 +294,7 @@ object TransactionParser {
         val fingerprint = "${type.name}:${"%.2f".format(Locale.US, amount / 100.0)}:$keyPart:$merchantPart"
 
         val reportedBalance = extractReportedBalance(text)
+        val isCreditCard = Regex("""(?i)\bcredit\s+card\b|بطاق[ةه]\s+ائتمان|كريديت""").containsMatchIn(lowerBody)
 
         return ParseOutcome.Matched(
             type = type,
@@ -300,7 +307,8 @@ object TransactionParser {
             matchedAccountName = matchedAccount?.name,
             fingerprint = fingerprint,
             isAtmWithdrawal = isAtm,
-            reportedBalance = reportedBalance
+            reportedBalance = reportedBalance,
+            isCreditCard = isCreditCard
         )
     }
 
@@ -421,6 +429,8 @@ object TransactionParser {
         val lowerSender = normalizeArabic(sender.lowercase(Locale.ROOT))
         val lowerBank = normalizeArabic(bankName.lowercase(Locale.ROOT))
         return accounts.firstOrNull { acc ->
+            // Never let a card with a DIFFERENT last4 steal this transaction.
+            if (!last4.isNullOrBlank() && acc.last4.isNotBlank() && acc.last4.trim() != last4) return@firstOrNull false
             val aliases = splitCsv(acc.senderAliases).map(::normalizeArabic)
             val aliasMatch = aliases.any {
                 lowerSender.contains(it) || lowerBank.contains(it) || (it.length >= 4 && lowerBody.contains(it))

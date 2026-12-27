@@ -162,7 +162,7 @@ object EgyptianPresets {
     // debit alerts ("تم خصم مبلغ 150 جنيه ..."), so ignoring it silently dropped every Arabic debit SMS.
     // Genuine marketing phrases (عرض خاص, discount, promo, ...) stay in the list.
     val defaultIgnoreKeywords = "otp,one time password,verification code,security code,pin code,cvv,do not share,offer,discount,promo,cashback offer,win ,congratulations,كود التحقق,رمز التحقق,رمز الأمان,كلمة المرور لمرة واحدة,لا تشارك,عرض خاص"
-    val defaultDebitKeywords = "debit,debited,purchase,purchased,paid,payment,withdraw,withdrawn,withdrawal,spent,pos,charge,charged,transfer to,sent to,خصم,شراء,سحب,دفع,تم دفع,تم خصم,تحويل إلى,حولت,مدفوعات"
+    val defaultDebitKeywords = "debit,debited,purchase,purchased,paid,payment,withdraw,withdrawn,withdrawal,spent,pos,charge,charged,successful transaction,transfer to,sent to,خصم,شراء,سحب,دفع,تم دفع,تم خصم,تحويل إلى,حولت,مدفوعات"
     val defaultCreditKeywords = "credit,credited,deposit,deposited,received,refund,salary,interest,transfer from,transferred to you,إيداع,إضافة,استلام,تحويل إليك,تم إضافة,تم إيداع,راتب,عائد,استرداد"
     val defaultAtmKeywords = "atm,cash withdrawal,سحب نقدي,ماكينة صراف,صراف آلي"
     val defaultFilterChips = "transaction,purchase,payment,debit,credit,spent,withdraw,deposit,transfer,عملية,شراء,دفع,خصم,إضافة,سحب,إيداع,تحويل,راتبك"
