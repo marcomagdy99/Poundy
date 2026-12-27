@@ -49,7 +49,9 @@ class MasarifiWidget : GlanceAppWidget() {
         val prefs = AppPrefs(context)
         val allTxs = db.transactionDao().getAll()
         val allCommitments = db.commitmentDao().getAll()
-        val totalBalance = db.accountDao().getAll().filter { !it.excludeFromTotal }.sumOf { it.balance }
+        val totalBalance = db.accountDao().getAll()
+            .filter { !it.excludeFromTotal && it.type != com.masarifi.app.data.model.AccountType.CREDIT_CARD }
+            .sumOf { it.balance }
         val todaySpend = allTxs
             .filter { it.timestamp >= startOfTodayMillis() && it.type == TransactionType.EXPENSE }
             .sumOf { it.amount }

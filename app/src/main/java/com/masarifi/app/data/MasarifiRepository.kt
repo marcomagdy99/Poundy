@@ -421,7 +421,8 @@ class MasarifiRepository(
                 senderAliases = sender.ifBlank { preset?.senderAliases.orEmpty() },
                 colorHex = preset?.colorHex ?: 0xFF0369A1,
                 lastReportedBalance = parsed.reportedBalance,
-                lastReportedAt = if (parsed.reportedBalance != null) timestamp else 0L
+                lastReportedAt = if (parsed.reportedBalance != null) timestamp else 0L,
+                excludeFromTotal = true
             )
             matchedId = db.accountDao().insert(newAcc)
             TransactionNotifier.showAlert(

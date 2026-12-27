@@ -164,7 +164,12 @@ fun DashboardScreen(
     onMarkAsTransfer: (Long) -> Unit,
     onDeleteTransaction: (Long) -> Unit
 ) {
-    val totalBalance = remember(accounts) { accounts.filter { !it.excludeFromTotal }.sumOf { it.balance } }
+    val totalBalance = remember(accounts) {
+        accounts.filter { !it.excludeFromTotal && it.type != AccountType.CREDIT_CARD }.sumOf { it.balance }
+    }
+    val totalCreditOwed = remember(accounts) {
+        accounts.filter { !it.excludeFromTotal && it.type == AccountType.CREDIT_CARD }.sumOf { it.creditSpent }
+    }
     val todayStart = remember { startOfTodayMillis() }
     val todaySpend = remember(transactions, todayStart) {
         transactions
@@ -418,6 +423,15 @@ fun DashboardScreen(
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.clickable { onTogglePrivacy() }
                         )
+                        if (totalCreditOwed > 0L) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "${tr("You owe", "عليك", "Du schuldest", "Vous devez")} ${formatEgp(totalCreditOwed, showDecimals = false, hidden = hideAmounts)}",
+                                color = Color(0xFFFCD34D),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                         Spacer(Modifier.height(6.dp))
                         Text(
                             text = if (safeToSpend.isOversubscribed) {

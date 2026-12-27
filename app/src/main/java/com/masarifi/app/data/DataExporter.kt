@@ -68,7 +68,9 @@ object DataExporter {
         var y = 48f
         canvas.drawText("Poundy Expense Report", 40f, y, titlePaint)
         y += 22f
-        val totalBal = accounts.filter { !it.excludeFromTotal }.sumOf { it.balance }
+        val totalBal = accounts
+            .filter { !it.excludeFromTotal && it.type != com.masarifi.app.data.model.AccountType.CREDIT_CARD }
+            .sumOf { it.balance }
         val totalOut = transactions.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
         val totalIn = transactions.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
         canvas.drawText("Balance: ${formatEgp(totalBal)}   |   In: ${formatEgp(totalIn)}   |   Out: ${formatEgp(totalOut)}", 40f, y, boldPaint)
