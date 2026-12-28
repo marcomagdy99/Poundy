@@ -17,11 +17,14 @@ import com.masarifi.app.data.model.ParserRuleEntity
 import com.masarifi.app.data.model.ThemeMode
 import com.masarifi.app.data.model.TransactionEntity
 import com.masarifi.app.data.model.TransactionType
+import com.masarifi.app.domain.moveAccountInOrder
+import com.masarifi.app.domain.sortAccountsByOrder
 import com.masarifi.app.parser.ParseOutcome
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -30,7 +33,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = app.repository
     private val prefs = app.prefs
 
-    val accounts = repo.accounts.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val accounts = combine(repo.accounts, prefs.accountOrderCsv) { list, orderCsv ->
+        sortAccountsByOrder(list, orderCsv)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val transactions = repo.transactions.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val commitments = repo.commitments.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val parserRules = repo.parserRules.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -311,4 +316,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setNotesJson(json: String) = viewModelScope.launch { prefs.setNotesJson(json) }
     fun setGoalsJson(json: String) = viewModelScope.launch { prefs.setGoalsJson(json) }
     fun setStoreTabsJson(json: String) = viewModelScope.launch { prefs.setStoreTabsJson(json) }
+
+    fun moveAccount(accountId: Long, direction: Int) = viewModelScope.launch {
+        val current = accounts.value
+        val orderCsv = current.joinToString(",") { it.id.toString() }
+        prefs.setAccountOrderCsv(moveAccountInOrder(current, orderCsv, accountId, direction))
+    }
 }

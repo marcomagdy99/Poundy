@@ -1159,11 +1159,13 @@ fun AccountsScreen(
     onSaveAccount: (AccountEntity) -> Unit,
     onDeleteAccount: (AccountEntity) -> Unit,
     onMoveTransactionsAndDelete: (AccountEntity, AccountEntity) -> Unit = { _, _ -> },
-    onReconcileAccount: (Long) -> Unit = {}
+    onReconcileAccount: (Long) -> Unit = {},
+    onMoveAccount: (Long, Int) -> Unit = { _, _ -> }
 ) {
     var editing by remember { mutableStateOf<AccountEntity?>(null) }
     var showAdd by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<AccountEntity?>(null) }
+    var arranging by remember { mutableStateOf(false) }
     val accCtx = LocalContext.current
     val accHaptic = LocalHapticFeedback.current
 
@@ -1187,6 +1189,9 @@ fun AccountsScreen(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
             )
+            TextButton(onClick = { arranging = !arranging }) {
+                Text(if (arranging) tr("Done", "تم", "Fertig", "Terminé") else tr("Arrange", "ترتيب", "Sortieren", "Organiser"))
+            }
             Button(onClick = { showAdd = true }, modifier = Modifier.padding(end = 8.dp)) {
                 Text("Add")
             }
@@ -1196,12 +1201,17 @@ fun AccountsScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            val grouped = AccountType.entries
-                .map { t -> t to accounts.filter { it.type == t } }
-                .filter { it.second.isNotEmpty() }
+            val grouped = if (arranging) {
+                listOf(null to accounts)
+            } else {
+                AccountType.entries
+                    .map { t -> t to accounts.filter { it.type == t } }
+                    .filter { it.second.isNotEmpty() }
+                    .map { (t, list) -> t as AccountType? to list }
+            }
 
             grouped.forEach { (groupType, groupAccounts) ->
-                item(key = "hdr_${groupType.name}") {
+                if (groupType != null) item(key = "hdr_${groupType.name}") {
                     Text(
                         groupType.label.uppercase(),
                         fontSize = 12.sp,
@@ -1236,6 +1246,15 @@ fun AccountsScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         fontSize = 12.sp
                                     )
+                                }
+                                if (arranging) {
+                                    val index = accounts.indexOf(account)
+                                    IconButton(onClick = { onMoveAccount(account.id, -1) }, enabled = index > 0) {
+                                        Icon(Icons.Outlined.ArrowUpward, contentDescription = "Move up")
+                                    }
+                                    IconButton(onClick = { onMoveAccount(account.id, 1) }, enabled = index < accounts.lastIndex) {
+                                        Icon(Icons.Outlined.ArrowDownward, contentDescription = "Move down")
+                                    }
                                 }
                                 IconButton(onClick = { onSetDefault(account.id) }) {
                                     val isDef = account.id == defaultAccountId

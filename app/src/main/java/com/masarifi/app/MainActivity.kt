@@ -417,7 +417,8 @@ private fun MasarifiShell(
                     onSaveAccount = vm::saveAccount,
                     onDeleteAccount = vm::deleteAccount,
                     onMoveTransactionsAndDelete = vm::moveTransactionsAndDeleteAccount,
-                    onReconcileAccount = vm::reconcileAccount
+                    onReconcileAccount = vm::reconcileAccount,
+                    onMoveAccount = vm::moveAccount
                 )
                 AppRoute.SETTINGS -> SettingsScreen(
                     userName = userName,
