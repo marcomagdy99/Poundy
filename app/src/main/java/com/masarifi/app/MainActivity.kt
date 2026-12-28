@@ -78,6 +78,7 @@ import com.masarifi.app.ui.screens.OnboardingScreen
 import com.masarifi.app.ui.screens.RulesAndTestScreen
 import com.masarifi.app.ui.screens.SettingsScreen
 import com.masarifi.app.ui.screens.StatsScreen
+import com.masarifi.app.ui.screens.WrappedScreen
 
 class MainActivity : FragmentActivity() {
     private val vm: MainViewModel by viewModels()
@@ -278,7 +279,7 @@ private fun LockScreen(
 }
 
 private enum class AppRoute {
-    WALLET, BILLS, STATS, NOTES, ACCOUNTS, ACCOUNT_DETAIL, SETTINGS, RULES, AUTO_TRACKING, IGNORED, MERCHANT_RULES, BUDGETS_DEBTS, HOUSEHOLD, MISSED_MESSAGES, GOALS_TABS
+    WALLET, BILLS, STATS, NOTES, ACCOUNTS, ACCOUNT_DETAIL, SETTINGS, RULES, AUTO_TRACKING, IGNORED, MERCHANT_RULES, BUDGETS_DEBTS, HOUSEHOLD, MISSED_MESSAGES, GOALS_TABS, WRAPPED
 }
 
 @Composable
@@ -342,7 +343,8 @@ private fun MasarifiShell(
             AppRoute.BUDGETS_DEBTS,
             AppRoute.HOUSEHOLD,
             AppRoute.MISSED_MESSAGES,
-            AppRoute.GOALS_TABS -> AppRoute.SETTINGS
+            AppRoute.GOALS_TABS,
+            AppRoute.WRAPPED -> AppRoute.SETTINGS
             else -> AppRoute.WALLET
         }
     }
@@ -487,6 +489,7 @@ private fun MasarifiShell(
                     onOpenBudgetsDebts = { route = AppRoute.BUDGETS_DEBTS },
                     onOpenHousehold = { vm.clearStatus(); route = AppRoute.HOUSEHOLD },
                     onOpenGoalsTabs = { route = AppRoute.GOALS_TABS },
+                    onOpenWrapped = { route = AppRoute.WRAPPED },
                     onExportCsv = { vm.exportCsv(context) },
                     onExportHtml = { vm.exportHtml(context) },
                     onExportPdf = { vm.exportPdf(context) },
@@ -523,6 +526,7 @@ private fun MasarifiShell(
                     onImportPastSms = vm::importPastSms,
                     onBack = { route = AppRoute.SETTINGS }
                 )
+                AppRoute.WRAPPED -> WrappedScreen(transactions = transactions, hideAmounts = privacyMode, onBack = { route = AppRoute.SETTINGS })
                 AppRoute.IGNORED -> IgnoredCardsScreen(entries = ignored, onAdd = vm::saveIgnoredEntry, onDelete = vm::deleteIgnoredEntry, onBack = { route = AppRoute.SETTINGS }, ignoredCardsCsv = ignoredCardsCsv, onAddCard = vm::addIgnoredCardLast4, onRemoveCard = vm::removeIgnoredCardLast4)
                 AppRoute.MERCHANT_RULES -> MerchantRulesScreen(rules = merchantRules, onAdd = vm::saveMerchantRule, onDelete = vm::deleteMerchantRule, onBack = { route = AppRoute.SETTINGS })
                 AppRoute.BUDGETS_DEBTS -> BudgetsAndDebtsScreen(
