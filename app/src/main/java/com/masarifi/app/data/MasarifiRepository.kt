@@ -19,6 +19,7 @@ import com.masarifi.app.data.model.TransactionEntity
 import com.masarifi.app.data.model.TransactionSource
 import com.masarifi.app.data.model.TransactionType
 import com.masarifi.app.domain.editBalanceDeltas
+import com.masarifi.app.domain.isIgnoredCardMessage
 import com.masarifi.app.domain.toPiasters
 import com.masarifi.app.parser.ParseOutcome
 import com.masarifi.app.parser.TransactionParser
@@ -372,6 +373,9 @@ class MasarifiRepository(
         timestamp: Long = System.currentTimeMillis(),
         notify: Boolean = true
     ): TransactionEntity? {
+        // Ignored cards are skipped entirely: no transaction, no missed message, no alert.
+        // This covers both the SMS and notification paths (and past-SMS import).
+        if (isIgnoredCardMessage(body, prefs.ignoredCardsCsv.first())) return null
         val rules = db.parserRuleDao().getEnabled()
         val accounts = db.accountDao().getAll()
         val ignored = db.ignoredEntryDao().getAll()

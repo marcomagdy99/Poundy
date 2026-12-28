@@ -829,7 +829,7 @@ fun SettingsScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("More Tools", fontWeight = FontWeight.Bold)
                     OutlinedButton(onClick = onOpenAutoTracking, modifier = Modifier.fillMaxWidth()) { Text("Automatic Tracking & Import SMS") }
-                    OutlinedButton(onClick = onOpenIgnored, modifier = Modifier.fillMaxWidth()) { Text("Ignored Cards & Text") }
+                    OutlinedButton(onClick = onOpenIgnored, modifier = Modifier.fillMaxWidth()) { Text(tr("Ignored cards", "الكروت المتجاهلة", "Ignorierte Karten", "Cartes ignorées")) }
                     OutlinedButton(onClick = onOpenMerchantRules, modifier = Modifier.fillMaxWidth()) { Text("Merchant Rules") }
                     OutlinedButton(onClick = onOpenBudgetsDebts, modifier = Modifier.fillMaxWidth()) { Text("Category Budgets & People/Debts") }
                     OutlinedButton(onClick = onOpenHousehold, modifier = Modifier.fillMaxWidth()) { Text("Household (Local Sync File)") }

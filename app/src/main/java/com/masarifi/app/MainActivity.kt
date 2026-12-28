@@ -294,6 +294,7 @@ private fun MasarifiShell(
     val rules by vm.parserRules.collectAsStateWithLifecycle()
     val merchantRules by vm.merchantRules.collectAsStateWithLifecycle()
     val ignored by vm.ignoredEntries.collectAsStateWithLifecycle()
+    val ignoredCardsCsv by vm.ignoredCardsCsv.collectAsStateWithLifecycle()
     val ignoredMessages by vm.ignoredMessages.collectAsStateWithLifecycle()
     val lastSmsIngestAt by vm.lastSmsIngestAt.collectAsStateWithLifecycle()
     val lastNotifIngestAt by vm.lastNotifIngestAt.collectAsStateWithLifecycle()
@@ -522,7 +523,7 @@ private fun MasarifiShell(
                     onImportPastSms = vm::importPastSms,
                     onBack = { route = AppRoute.SETTINGS }
                 )
-                AppRoute.IGNORED -> IgnoredCardsScreen(entries = ignored, onAdd = vm::saveIgnoredEntry, onDelete = vm::deleteIgnoredEntry, onBack = { route = AppRoute.SETTINGS })
+                AppRoute.IGNORED -> IgnoredCardsScreen(entries = ignored, onAdd = vm::saveIgnoredEntry, onDelete = vm::deleteIgnoredEntry, onBack = { route = AppRoute.SETTINGS }, ignoredCardsCsv = ignoredCardsCsv, onAddCard = vm::addIgnoredCardLast4, onRemoveCard = vm::removeIgnoredCardLast4)
                 AppRoute.MERCHANT_RULES -> MerchantRulesScreen(rules = merchantRules, onAdd = vm::saveMerchantRule, onDelete = vm::deleteMerchantRule, onBack = { route = AppRoute.SETTINGS })
                 AppRoute.BUDGETS_DEBTS -> BudgetsAndDebtsScreen(
                     budgets = budgets, debts = debts, transactions = transactions,

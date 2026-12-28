@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.masarifi.app.domain.parseIgnoredCardsCsv
 import com.masarifi.app.domain.parseMoneyToPiasters
 import com.masarifi.app.data.model.CategoryBudgetEntity
 import com.masarifi.app.data.model.DebtEntity
@@ -257,8 +258,12 @@ fun IgnoredCardsScreen(
     entries: List<IgnoredEntryEntity>,
     onAdd: (String, Boolean) -> Unit,
     onDelete: (IgnoredEntryEntity) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    ignoredCardsCsv: String = "",
+    onAddCard: (String) -> Unit = {},
+    onRemoveCard: (String) -> Unit = {}
 ) {
+    var cardDigits by remember { mutableStateOf("") }
     var digits by remember { mutableStateOf("") }
     var phrase by remember { mutableStateOf("") }
 
@@ -267,7 +272,42 @@ fun IgnoredCardsScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item { ScreenHeader(tr("Ignored Cards & Text", "الكروت والعبارات المتجاهلة", "Ignorierte Karten & Texte", "Cartes et textes ignorés"), onBack) }
+        item { ScreenHeader(tr("Ignored cards", "الكروت المتجاهلة", "Ignorierte Karten", "Cartes ignorées"), onBack) }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(tr("Ignored cards", "الكروت المتجاهلة", "Ignorierte Karten", "Cartes ignorées"), fontWeight = FontWeight.Bold)
+                    Text(
+                        tr("Skip SMS from certain cards. Messages for these last 4 digits are not recorded and never show in Missed messages.",
+                            "تخطي رسائل كروت معينة. رسائل آخر 4 أرقام دول مش هتتسجل ولا تظهر في الرسائل الفائتة.",
+                            "SMS bestimmter Karten überspringen. Nachrichten zu diesen letzten 4 Ziffern werden nicht erfasst.",
+                            "Ignorer les SMS de certaines cartes. Ces 4 derniers chiffres ne sont jamais enregistrés."),
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = cardDigits,
+                            onValueChange = { cardDigits = it.filter(Char::isDigit).take(4) },
+                            label = { Text("•••• 1234") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true, modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            enabled = cardDigits.length == 4,
+                            onClick = { onAddCard(cardDigits); cardDigits = "" }
+                        ) { Text(tr("Add", "ضيف", "Hinzufügen", "Ajouter")) }
+                    }
+                    parseIgnoredCardsCsv(ignoredCardsCsv).forEach { last4 ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("•••• $last4", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            IconButton(onClick = { onRemoveCard(last4) }) {
+                                Icon(Icons.Outlined.Delete, contentDescription = "Remove ignored card $last4")
+                            }
+                        }
+                    }
+                }
+            }
+        }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

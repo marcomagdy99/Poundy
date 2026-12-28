@@ -17,7 +17,9 @@ import com.masarifi.app.data.model.ParserRuleEntity
 import com.masarifi.app.data.model.ThemeMode
 import com.masarifi.app.data.model.TransactionEntity
 import com.masarifi.app.data.model.TransactionType
+import com.masarifi.app.domain.addIgnoredCard
 import com.masarifi.app.domain.moveAccountInOrder
+import com.masarifi.app.domain.removeIgnoredCard
 import com.masarifi.app.domain.sortAccountsByOrder
 import com.masarifi.app.parser.ParseOutcome
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,6 +75,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val pausedCommitments = prefs.pausedCommitments.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
     val autoInstapayFee = prefs.autoInstapayFee.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     val appLanguage = prefs.appLanguage.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "en")
+    val ignoredCardsCsv = prefs.ignoredCardsCsv.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
 
     private val _testResult = MutableStateFlow<ParseOutcome?>(null)
     val testResult: StateFlow<ParseOutcome?> = _testResult.asStateFlow()
@@ -320,6 +323,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setNotesJson(json: String) = viewModelScope.launch { prefs.setNotesJson(json) }
     fun setGoalsJson(json: String) = viewModelScope.launch { prefs.setGoalsJson(json) }
     fun setStoreTabsJson(json: String) = viewModelScope.launch { prefs.setStoreTabsJson(json) }
+
+    fun addIgnoredCardLast4(last4: String) = viewModelScope.launch {
+        prefs.setIgnoredCardsCsv(addIgnoredCard(ignoredCardsCsv.value, last4))
+    }
+    fun removeIgnoredCardLast4(last4: String) = viewModelScope.launch {
+        prefs.setIgnoredCardsCsv(removeIgnoredCard(ignoredCardsCsv.value, last4))
+    }
 
     fun moveAccount(accountId: Long, direction: Int) = viewModelScope.launch {
         val current = accounts.value

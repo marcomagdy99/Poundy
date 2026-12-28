@@ -44,6 +44,7 @@ class AppPrefs(private val context: Context) {
     private val goalsJsonKey = stringPreferencesKey("poundy_goals_json")
     private val storeTabsJsonKey = stringPreferencesKey("poundy_store_tabs_json")
     private val accountOrderKey = stringPreferencesKey("account_order_csv")
+    private val ignoredCardsKey = stringPreferencesKey("ignored_cards_csv")
 
     val themeMode: Flow<ThemeMode> = context.dataStore.data.map { prefs ->
         runCatching { ThemeMode.valueOf(prefs[themeKey] ?: ThemeMode.SYSTEM.name) }
@@ -79,6 +80,7 @@ class AppPrefs(private val context: Context) {
     val goalsJson: Flow<String> = context.dataStore.data.map { it[goalsJsonKey] ?: "" }
     val storeTabsJson: Flow<String> = context.dataStore.data.map { it[storeTabsJsonKey] ?: "" }
     val accountOrderCsv: Flow<String> = context.dataStore.data.map { it[accountOrderKey] ?: "" }
+    val ignoredCardsCsv: Flow<String> = context.dataStore.data.map { it[ignoredCardsKey] ?: "" }
 
     suspend fun setThemeMode(mode: ThemeMode) { context.dataStore.edit { it[themeKey] = mode.name } }
     suspend fun setBiometricEnabled(v: Boolean) { context.dataStore.edit { it[biometricKey] = v } }
@@ -109,6 +111,7 @@ class AppPrefs(private val context: Context) {
     suspend fun setGoalsJson(json: String) { context.dataStore.edit { it[goalsJsonKey] = json } }
     suspend fun setStoreTabsJson(json: String) { context.dataStore.edit { it[storeTabsJsonKey] = json } }
     suspend fun setAccountOrderCsv(csv: String) { context.dataStore.edit { it[accountOrderKey] = csv } }
+    suspend fun setIgnoredCardsCsv(csv: String) { context.dataStore.edit { it[ignoredCardsKey] = csv } }
 
     /** All user settings a backup carries, read in one DataStore snapshot. */
     suspend fun backupSnapshot(): BackupPrefs {
@@ -142,7 +145,8 @@ class AppPrefs(private val context: Context) {
             notesJson = prefs[notesJsonKey] ?: "",
             goalsJson = prefs[goalsJsonKey] ?: "",
             storeTabsJson = prefs[storeTabsJsonKey] ?: "",
-            accountOrderCsv = prefs[accountOrderKey] ?: ""
+            accountOrderCsv = prefs[accountOrderKey] ?: "",
+            ignoredCardsCsv = prefs[ignoredCardsKey] ?: ""
         )
     }
 
@@ -183,6 +187,7 @@ class AppPrefs(private val context: Context) {
             backup.goalsJson?.let { prefs[goalsJsonKey] = it }
             backup.storeTabsJson?.let { prefs[storeTabsJsonKey] = it }
             backup.accountOrderCsv?.let { prefs[accountOrderKey] = it }
+            backup.ignoredCardsCsv?.let { prefs[ignoredCardsKey] = it }
         }
     }
 }
