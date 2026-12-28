@@ -387,7 +387,7 @@ fun DashboardScreen(
                 Column {
                     Text(
                         text = if (userName.isNotBlank()) "$greeting, $userName!" else "$greeting!",
-                        fontSize = 26.sp,
+                        fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground
                     )
@@ -408,7 +408,7 @@ fun DashboardScreen(
                                 listOf(Color(0xFF071630), Color(0xFF0B2F5A), Color(0xFF0E5E82))
                             )
                         )
-                        .padding(horizontal = 20.dp, vertical = 22.dp)
+                        .padding(horizontal = 20.dp, vertical = 18.dp)
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Row(

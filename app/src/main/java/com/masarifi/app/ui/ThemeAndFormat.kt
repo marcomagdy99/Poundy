@@ -31,9 +31,9 @@ private val LightColors = lightColorScheme(
     primaryContainer = Color(0xFFE0F2FE),
     onPrimaryContainer = Color(0xFF0C4A6E),
     secondary = Color(0xFF0F766E),
-    background = Color(0xFFF3F6F9),
+    background = Color(0xFFF8FAFC),
     surface = Color.White,
-    surfaceVariant = Color(0xFFEBF0F5),
+    surfaceVariant = Color(0xFFE2E8F0),
     onBackground = Color(0xFF0F172A),
     onSurface = Color(0xFF0F172A),
     onSurfaceVariant = Color(0xFF64748B)
@@ -45,12 +45,12 @@ private val DarkColors = darkColorScheme(
     primaryContainer = Color(0xFF0C4A6E),
     onPrimaryContainer = Color(0xFFE0F2FE),
     secondary = Color(0xFF2DD4BF),
-    background = Color(0xFF09111F),
-    surface = Color(0xFF131E30),
-    surfaceVariant = Color(0xFF1C2A40),
+    background = Color(0xFF0F172A),
+    surface = Color(0xFF1E293B),
+    surfaceVariant = Color(0xFF334155),
     onBackground = Color(0xFFF1F5F9),
     onSurface = Color(0xFFF1F5F9),
-    onSurfaceVariant = Color(0xFF94A3B8)
+    onSurfaceVariant = Color(0xFFCBD5E1)
 )
 
 private val PoundyShapes = Shapes(
@@ -60,8 +60,8 @@ private val PoundyShapes = Shapes(
 )
 
 private val PoundyTypography = Typography(
-    headlineSmall = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
-    titleLarge = TextStyle(fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
+    headlineSmall = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp, fontFeatureSettings = "tnum"),
+    titleLarge = TextStyle(fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp, fontFeatureSettings = "tnum"),
     titleMedium = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold),
     bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
     labelMedium = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
