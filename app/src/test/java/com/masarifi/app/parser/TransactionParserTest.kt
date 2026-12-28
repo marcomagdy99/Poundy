@@ -293,6 +293,29 @@ class TransactionParserTest {
     }
 
     @Test
+    fun parsesQnbCreditPurchaseWithStaleStoredRule() {
+        // Rule stored by an older app version: no "successful transaction" debit keyword.
+        val staleRules = rules.map {
+            if (it.bankName == "QNB") it.copy(
+                debitKeywords = it.debitKeywords.replace("successful transaction,", "")
+            ) else it
+        }
+        val withCredit = accounts + AccountEntity(
+            id = 5, name = "QNB Credit Card", bankKey = "qnb",
+            type = AccountType.CREDIT_CARD, balance = 900000L, creditLimit = 1000000L,
+            last4 = "9876", senderAliases = "QNB EGYPT"
+        )
+        val sms = "Your Credit Card ****9876 had a Successful transaction of EGP 250.00 @ELFERGANY MARKET, your available bal.EGP8750. For Inquiries call 19700."
+        val res = TransactionParser.parse("QNB EGYPT", sms, "", staleRules, withCredit) as ParseOutcome.Matched
+        assertEquals(TransactionType.EXPENSE, res.type)
+        assertEquals(25000L, res.amount)
+        assertEquals("Groceries", res.category)
+        assertEquals(5L, res.matchedAccountId)
+        assertTrue(res.isCreditCard)
+        assertEquals(875000L, res.reportedBalance)
+    }
+
+    @Test
     fun ignoresOrangeLineRechargeConfirmation() {
         val sms = "تم شحن خطك بمبلغ15.00ج بنجاح. رصيدك الحالى  10.66ج .متنساش هدية الشحنة! كلم #012# او ادخل على My Orange واختار هديتك .."
         val res = TransactionParser.parse("Orange", sms, "", rules, accounts)

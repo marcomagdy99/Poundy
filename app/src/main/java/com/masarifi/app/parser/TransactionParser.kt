@@ -76,6 +76,15 @@ object TransactionParser {
             merchantGroup = 3,
             last4Group = 1
         ),
+        // QNB: "Your Credit Card ****9876 had a Successful transaction of EGP 250.00 @ELFERGANY MARKET, your available bal.EGP9000"
+        SmsTemplate(
+            bankHint = "QNB",
+            type = TransactionType.EXPENSE,
+            regex = Regex("""(?i)(?:credit|debit)\s+card\s*\*{2,}(\d{4})\s+had\s+a\s+successful\s+transaction\s+of\s+(?:EGP|LE)\s*([\d,]+(?:\.\d{1,2})?)\s*@\s*([A-Za-z0-9 &._\-]{2,28}?)(?:\s*,|\s*\.|$)"""),
+            amountGroup = 2,
+            merchantGroup = 3,
+            last4Group = 1
+        ),
         // ATM: "ATM withdrawal of EGP 1000 from **1234"
         SmsTemplate(
             bankHint = "ATM",
@@ -244,8 +253,12 @@ object TransactionParser {
             isAtm = tpl.isAtm || (type == TransactionType.EXPENSE &&
                 splitCsv(EgyptianPresets.defaultAtmKeywords).any { lowerBody.contains(it) })
         } else {
-            val debitWords = splitCsv(matchedRule?.debitKeywords ?: EgyptianPresets.defaultDebitKeywords)
-            val creditWords = splitCsv(matchedRule?.creditKeywords ?: EgyptianPresets.defaultCreditKeywords)
+            // Union with current defaults so keyword improvements reach rules stored
+            // by older app versions, which never refresh on upgrade.
+            val debitWords = (splitCsv(matchedRule?.debitKeywords.orEmpty()) +
+                splitCsv(EgyptianPresets.defaultDebitKeywords)).distinct()
+            val creditWords = (splitCsv(matchedRule?.creditKeywords.orEmpty()) +
+                splitCsv(EgyptianPresets.defaultCreditKeywords)).distinct()
 
             // Strip card-type phrases before scoring direction so "Credit Card" never counts as INCOME.
             val directionBody = lowerBody
