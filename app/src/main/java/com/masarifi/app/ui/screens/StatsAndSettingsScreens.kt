@@ -31,6 +31,10 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -883,13 +887,25 @@ fun SettingsScreen(
                         onValueChange = { backupPassword = it },
                         label = { Text(tr("Backup Password (required for email, AES-256)", "كلمة مرور النسخة (مطلوبة للإيميل، AES-256)", "Backup-Passwort (für E-Mail erforderlich, AES-256)", "Mot de passe (requis pour l'e-mail, AES-256)")) },
                         singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = onExportCsv, modifier = Modifier.weight(1f)) { Text("CSV") }
-                        OutlinedButton(onClick = onExportHtml, modifier = Modifier.weight(1f)) { Text("HTML") }
-                        OutlinedButton(onClick = onExportPdf, modifier = Modifier.weight(1f)) { Text("PDF") }
-                        OutlinedButton(onClick = onExportBackup, modifier = Modifier.weight(1f)) { Text("Share") }
+                        listOf(
+                            "CSV" to onExportCsv,
+                            "HTML" to onExportHtml,
+                            "PDF" to onExportPdf,
+                            "Share" to onExportBackup
+                        ).forEach { (label, action) ->
+                            OutlinedButton(
+                                onClick = action,
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+                            ) {
+                                Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+                            }
+                        }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
