@@ -54,6 +54,7 @@ object EgyptianPresets {
         BankPreset("citi", "Citi", "CITI", AccountType.BANK, 0xFF003B70, "Citi,Citibank"),
         BankPreset("ealb", "Egyptian Arab Land Bank", "EALB", AccountType.BANK, 0xFF1D4ED8, "EALB,Arab Land Bank,العقاري المصري"),
         BankPreset("idb", "IDB", "IDB", AccountType.BANK, 0xFFB91C1C, "IDB,Industrial Dev"),
+        BankPreset("ub", "The United Bank (المصرف المتحد)", "UB", AccountType.BANK, 0xFF003DA5, "TheUnitedBank,United Bank,UBEG,المصرف المتحد,البنك المتحد"),
         // Instant Payments, Wallets & Fintech
         BankPreset("instapay", "InstaPay", "IP", AccountType.BANK, 0xFF5B21B6, "InstaPay,IPN", "com.egyptianbanks.instapay"),
         BankPreset("vfcash", "Vodafone Cash", "VF", AccountType.MOBILE_WALLET, 0xFFE60000, "VF-Cash,VF Cash,VFCash,VodafoneCash,Vodafone Cash,Vodafone,Ana Vodafone,فودافون كاش,فودافون"),
