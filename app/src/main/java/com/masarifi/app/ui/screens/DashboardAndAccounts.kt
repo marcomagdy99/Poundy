@@ -593,17 +593,44 @@ fun DashboardScreen(
                                 )
                             }
                             Spacer(Modifier.height(8.dp))
-                            Text(
-                                formatEgp(account.balance, hidden = hideAmounts),
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp
-                            )
-                            if (account.type == AccountType.CREDIT_CARD && account.creditSpent > 0L) {
+                            if (account.type == AccountType.CREDIT_CARD) {
+                                // A credit card's balance is available credit, not money owned:
+                                // show what is owed first, available credit second.
+                                if (account.creditLimit > 0L) {
+                                    Text(
+                                        if (account.creditSpent > 0L)
+                                            "-${formatEgp(account.creditSpent, hidden = hideAmounts)}"
+                                        else formatEgp(0L, hidden = hideAmounts),
+                                        color = if (account.creditSpent > 0L) ExpenseRed
+                                            else MaterialTheme.colorScheme.onSurface,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 16.sp
+                                    )
+                                    Text(
+                                        tr("Available", "المتاح", "Verfügbar", "Disponible") +
+                                            " ${formatEgp(account.creditAvailable, hidden = hideAmounts)}",
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontSize = 12.sp
+                                    )
+                                } else {
+                                    Text(
+                                        tr("Set credit limit", "حدد حد الكارت", "Limit festlegen", "Définir la limite"),
+                                        color = ExpenseRed,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp
+                                    )
+                                    Text(
+                                        tr("Available", "المتاح", "Verfügbar", "Disponible") +
+                                            " ${formatEgp(account.balance, hidden = hideAmounts)}",
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            } else {
                                 Text(
-                                    "-${formatEgp(account.creditSpent, hidden = hideAmounts)}",
-                                    color = ExpenseRed,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 12.sp
+                                    formatEgp(account.balance, hidden = hideAmounts),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp
                                 )
                             }
                             Spacer(Modifier.weight(1f))
