@@ -338,10 +338,10 @@ class TransactionParserTest {
             bankKey = "qnb",
             type = AccountType.BANK,
             balance = 500000L,
-            last4 = "1234",
+            last4 = "4321",
             senderAliases = "QNB,QNB Alahli,QNB EGYPT,QNBEgypt"
         )
-        val sms = "Your Debit Card **1234 had a Successful transaction of EGP 200.50 @EZABY PH C082,your available bal.EGP4800.25 for lost/stolen card call 19700"
+        val sms = "Your Debit Card **4321 had a Successful transaction of EGP 200.50 @EZABY PH C082,your available bal.EGP4800.25 for lost/stolen card call 19700"
         val res = TransactionParser.parse(
             sender = "QNB EGYPT",
             body = sms,
@@ -352,7 +352,7 @@ class TransactionParserTest {
         assertEquals(TransactionType.EXPENSE, res.type)
         assertEquals(20050L, res.amount)
         assertEquals("EZABY PH C082", res.merchant)
-        assertEquals("1234", res.last4)
+        assertEquals("4321", res.last4)
         assertEquals(4L, res.matchedAccountId)
         assertEquals(480025L, res.reportedBalance)
     }
@@ -365,10 +365,10 @@ class TransactionParserTest {
             bankKey = "qnb",
             type = AccountType.BANK,
             balance = 500000L,
-            last4 = "1234",
+            last4 = "4321",
             senderAliases = "QNB,QNB Alahli,QNB EGYPT,QNBEgypt"
         )
-        val sms = "Your Debit Card **1234 had a Successful transaction of EGP 40.25 @KAZYON,your balance is EGP 4,760.00"
+        val sms = "Your Debit Card **4321 had a Successful transaction of EGP 40.25 @KAZYON,your balance is EGP 4,760.00"
         val res = TransactionParser.parse(
             sender = "QNB EGYPT",
             body = sms,
@@ -380,7 +380,7 @@ class TransactionParserTest {
         assertEquals(4025L, res.amount)
         assertEquals("KAZYON", res.merchant)
         assertEquals("Groceries", res.category)
-        assertEquals("1234", res.last4)
+        assertEquals("4321", res.last4)
         assertEquals(4L, res.matchedAccountId)
         assertEquals(476000L, res.reportedBalance)
     }
