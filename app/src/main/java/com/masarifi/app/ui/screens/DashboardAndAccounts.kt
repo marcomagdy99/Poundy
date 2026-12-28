@@ -131,6 +131,7 @@ import com.masarifi.app.ui.categoryIcon
 import com.masarifi.app.ui.ExpenseRed
 import com.masarifi.app.ui.IncomeGreen
 import com.masarifi.app.ui.formatEgp
+import com.masarifi.app.ui.formatMonthYear
 import com.masarifi.app.ui.formatShortDate
 import com.masarifi.app.ui.startOfTodayMillis
 import com.masarifi.app.ui.tr
@@ -247,8 +248,31 @@ fun DashboardScreen(
             matchesQuery && matchesType && matchesTrip && matchesDate
         }
     }
-    val groupedTransactions = remember(filteredTransactions) {
-        filteredTransactions.take(80).groupBy { dayStartMillis(it.timestamp) }
+    val transactionSections = remember(filteredTransactions) {
+        val today = dayStartMillis(System.currentTimeMillis())
+        val yesterday = today - 86_400_000L
+        val lastWeekStart = today - 7 * 86_400_000L
+        val shown = filteredTransactions.take(80)
+        listOf(
+            "today" to shown.filter { it.timestamp >= today },
+            "yesterday" to shown.filter { it.timestamp in yesterday until today },
+            "lastweek" to shown.filter { it.timestamp in lastWeekStart until yesterday },
+            "earlier" to shown.filter { it.timestamp < lastWeekStart }
+        ).filter { it.second.isNotEmpty() }
+    }
+    val monthTotals = remember(filteredTransactions) {
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }
+        val start = cal.timeInMillis
+        val inMonth = filteredTransactions.filter { it.timestamp >= start }
+        Triple(
+            start,
+            inMonth.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount },
+            inMonth.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
+        )
     }
     val receiptPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -829,9 +853,35 @@ fun DashboardScreen(
                 }
             }
         } else {
-            groupedTransactions.forEach { (dayMs, dayTxs) ->
-                val dayExpense = dayTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
-                item(key = "day_$dayMs") {
+            item(key = "month_header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        formatMonthYear(monthTotals.first),
+                        fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            tr("Spent", "المصروف", "Ausgegeben", "Dépensé") + " " +
+                                if (monthTotals.second > 0L) "-${formatEgp(monthTotals.second, hidden = hideAmounts)}"
+                                else formatEgp(0L, hidden = hideAmounts),
+                            color = if (monthTotals.second > 0L) ExpenseRed else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            tr("Received", "المستلم", "Erhalten", "Reçu") + " +" + formatEgp(monthTotals.third, hidden = hideAmounts),
+                            color = IncomeGreen, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+            transactionSections.forEach { (sectionKey, sectionTxs) ->
+                val sectionExpense = sectionTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+                item(key = "section_$sectionKey") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -840,14 +890,19 @@ fun DashboardScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            formatTimelineDay(dayMs, LocalAppLanguage.current),
+                            when (sectionKey) {
+                                "today" -> tr("Today", "اليوم", "Heute", "Aujourd'hui")
+                                "yesterday" -> tr("Yesterday", "أمس", "Gestern", "Hier")
+                                "lastweek" -> tr("Last week", "الأسبوع اللي فات", "Letzte Woche", "La semaine dernière")
+                                else -> tr("Earlier", "قبل كدة", "Früher", "Plus tôt")
+                            },
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        if (dayExpense > 0L) {
+                        if (sectionExpense > 0L) {
                             Text(
-                                if (hideAmounts) "••••" else "-${formatEgp(dayExpense)}",
+                                if (hideAmounts) "••••" else "-${formatEgp(sectionExpense)}",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = ExpenseRed.copy(alpha = 0.85f)
@@ -855,50 +910,69 @@ fun DashboardScreen(
                         }
                     }
                 }
-                items(dayTxs, key = { it.id }) { tx ->
-                    val accName = accounts.firstOrNull { it.id == tx.accountId }?.name ?: "Account"
-                    val dismissState = rememberSwipeToDismissBoxState(
-                        confirmValueChange = { value ->
-                            if (value == SwipeToDismissBoxValue.EndToStart) {
-                                onDeleteTransaction(tx.id)
-                                scope.launch {
-                                    val res = snackbarHostState.showSnackbar(
-                                        message = "Deleted ${tx.merchant}",
-                                        actionLabel = "Undo",
-                                        duration = SnackbarDuration.Short
-                                    )
-                                    if (res == SnackbarResult.ActionPerformed) {
-                                        onAddTransaction(tx.accountId, tx.type, tx.amount, tx.category, tx.merchant, tx.note, tx.toAccountId, tx.photoUri, tx.tripTag, System.currentTimeMillis())
-                                    }
-                                }
-                                true
-                            } else {
-                                false
-                            }
-                        }
-                    )
-                    SwipeToDismissBox(
-                        state = dismissState,
-                        enableDismissFromStartToEnd = false,
-                        backgroundContent = {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(ExpenseRed),
-                                contentAlignment = Alignment.CenterEnd
-                            ) {
-                                Icon(
-                                    Icons.Outlined.Delete,
-                                    contentDescription = "Delete",
-                                    tint = Color.White,
-                                    modifier = Modifier.padding(end = 18.dp)
-                                )
-                            }
-                        }
+                item(key = "section_card_$sectionKey") {
+                    Card(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
-                        TransactionRow(tx, accName, hideAmounts) { editingTx = tx }
+                        Column {
+                            sectionTxs.forEachIndexed { index, tx ->
+                                val acc = accounts.firstOrNull { it.id == tx.accountId }
+                                val accLabel = acc?.let {
+                                    if (it.last4.isNotBlank()) "${it.name} •••• ${it.last4}" else it.name
+                                } ?: "Account"
+                                val dismissState = rememberSwipeToDismissBoxState(
+                                    confirmValueChange = { value ->
+                                        if (value == SwipeToDismissBoxValue.EndToStart) {
+                                            onDeleteTransaction(tx.id)
+                                            scope.launch {
+                                                val res = snackbarHostState.showSnackbar(
+                                                    message = "Deleted ${tx.merchant}",
+                                                    actionLabel = "Undo",
+                                                    duration = SnackbarDuration.Short
+                                                )
+                                                if (res == SnackbarResult.ActionPerformed) {
+                                                    onAddTransaction(tx.accountId, tx.type, tx.amount, tx.category, tx.merchant, tx.note, tx.toAccountId, tx.photoUri, tx.tripTag, System.currentTimeMillis())
+                                                }
+                                            }
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    }
+                                )
+                                SwipeToDismissBox(
+                                    state = dismissState,
+                                    enableDismissFromStartToEnd = false,
+                                    backgroundContent = {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(ExpenseRed),
+                                            contentAlignment = Alignment.CenterEnd
+                                        ) {
+                                            Icon(
+                                                Icons.Outlined.Delete,
+                                                contentDescription = "Delete",
+                                                tint = Color.White,
+                                                modifier = Modifier.padding(end = 18.dp)
+                                            )
+                                        }
+                                    }
+                                ) {
+                                    TransactionRow(tx, accLabel, hideAmounts, inCard = true) { editingTx = tx }
+                                }
+                                if (index < sectionTxs.lastIndex) {
+                                    Box(
+                                        Modifier.fillMaxWidth().padding(start = 64.dp, end = 12.dp)
+                                            .height(1.dp)
+                                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1082,24 +1156,26 @@ private fun QuickActionButton(label: String, icon: ImageVector, onClick: () -> U
 }
 
 @Composable
-internal fun TransactionRow(tx: TransactionEntity, accountName: String, hideAmounts: Boolean = false, onClick: () -> Unit) {
+internal fun TransactionRow(
+    tx: TransactionEntity,
+    accountName: String,
+    hideAmounts: Boolean = false,
+    inCard: Boolean = false,
+    onClick: () -> Unit
+) {
     val (color, prefix) = when (tx.type) {
         TransactionType.EXPENSE -> ExpenseRed to "-"
         TransactionType.INCOME -> IncomeGreen to "+"
         TransactionType.TRANSFER -> BrandTeal to ""
         TransactionType.ADJUSTMENT -> Color(0xFFD97706) to if (tx.amount >= 0) "+" else "-"
     }
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 1.dp
-    ) {
+    val rowContent: @Composable () -> Unit = {
         Row(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             CategoryIconBadge(tx.category)
@@ -1107,9 +1183,16 @@ internal fun TransactionRow(tx: TransactionEntity, accountName: String, hideAmou
             Column(modifier = Modifier.weight(1f)) {
                 Text(tx.merchant, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    "${tx.category} • $accountName • ${formatShortDate(tx.timestamp)}",
+                    tx.category,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    accountName,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1138,12 +1221,33 @@ internal fun TransactionRow(tx: TransactionEntity, accountName: String, hideAmou
                     }
                 }
             }
-            Text(
-                if (hideAmounts) "EGP ••••" else "$prefix${formatEgp(kotlin.math.abs(tx.amount))}",
-                color = color,
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp
-            )
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    if (hideAmounts) "EGP ••••" else "$prefix${formatEgp(kotlin.math.abs(tx.amount))}",
+                    color = color,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
+                Text(
+                    formatShortDate(tx.timestamp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp
+                )
+            }
+        }
+    }
+    if (inCard) {
+        rowContent()
+    } else {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = 1.dp
+        ) {
+            rowContent()
         }
     }
 }

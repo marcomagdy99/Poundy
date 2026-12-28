@@ -269,7 +269,7 @@ fun AccountDetailScreen(
                     }
                     items(dayTxs, key = { it.id }) { tx ->
                         Box(modifier = Modifier.clickable { editingTx = tx }) {
-                            TransactionRow(tx, account.name, hideAmounts) { editingTx = tx }
+                            TransactionRow(tx, if (account.last4.isNotBlank()) "${account.name} •••• ${account.last4}" else account.name, hideAmounts) { editingTx = tx }
                         }
                     }
                 }
