@@ -160,6 +160,7 @@ fun DashboardScreen(
     autoInstapayFee: Boolean = false,
     onAutoInstapayFeeChange: (Boolean) -> Unit = {},
     onOpenAccounts: () -> Unit,
+    onOpenAccountDetail: (Long) -> Unit = {},
     onOpenBills: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenMissedMessages: () -> Unit = {},
@@ -598,7 +599,7 @@ fun DashboardScreen(
                         modifier = Modifier
                             .width(164.dp)
                             .height(144.dp)
-                            .clickable { selectedAccountId = account.id },
+                            .clickable { selectedAccountId = account.id; onOpenAccountDetail(account.id) },
                         shape = RoundedCornerShape(18.dp),
                         color = MaterialTheme.colorScheme.surface,
                         border = if (isSelected) BorderStroke(1.5.dp, Color(account.colorHex)) else null,
@@ -1079,7 +1080,7 @@ private fun QuickActionButton(label: String, icon: ImageVector, onClick: () -> U
 }
 
 @Composable
-private fun TransactionRow(tx: TransactionEntity, accountName: String, hideAmounts: Boolean = false, onClick: () -> Unit) {
+internal fun TransactionRow(tx: TransactionEntity, accountName: String, hideAmounts: Boolean = false, onClick: () -> Unit) {
     val (color, prefix) = when (tx.type) {
         TransactionType.EXPENSE -> ExpenseRed to "-"
         TransactionType.INCOME -> IncomeGreen to "+"
@@ -1160,7 +1161,8 @@ fun AccountsScreen(
     onDeleteAccount: (AccountEntity) -> Unit,
     onMoveTransactionsAndDelete: (AccountEntity, AccountEntity) -> Unit = { _, _ -> },
     onReconcileAccount: (Long) -> Unit = {},
-    onMoveAccount: (Long, Int) -> Unit = { _, _ -> }
+    onMoveAccount: (Long, Int) -> Unit = { _, _ -> },
+    onOpenAccountDetail: (Long) -> Unit = {}
 ) {
     var editing by remember { mutableStateOf<AccountEntity?>(null) }
     var showAdd by remember { mutableStateOf(false) }
@@ -1223,7 +1225,7 @@ fun AccountsScreen(
                 }
                 items(groupAccounts, key = { it.id }) { account ->
                     Card(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().clickable { if (!arranging) onOpenAccountDetail(account.id) },
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
@@ -1414,7 +1416,7 @@ fun AccountsScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AddTransactionDialog(
+internal fun AddTransactionDialog(
     accounts: List<AccountEntity>,
     initialType: TransactionType,
     initialAccountId: Long,
@@ -1638,7 +1640,7 @@ private fun AddTransactionDialog(
 }
 
 @Composable
-private fun EditTransactionDialog(
+internal fun EditTransactionDialog(
     tx: TransactionEntity,
     onDismiss: () -> Unit,
     onSaveDetails: (String, String, String, String) -> Unit,
@@ -1764,7 +1766,7 @@ private fun saveTxPhotoCopy(context: android.content.Context, uri: Uri): String?
     dest.absolutePath
 }.getOrNull()
 
-private fun dayStartMillis(ts: Long): Long {
+internal fun dayStartMillis(ts: Long): Long {
     val cal = Calendar.getInstance()
     cal.timeInMillis = ts
     cal.set(Calendar.HOUR_OF_DAY, 0)
@@ -1774,7 +1776,7 @@ private fun dayStartMillis(ts: Long): Long {
     return cal.timeInMillis
 }
 
-private fun formatTimelineDay(dayStartMs: Long, lang: AppLanguage = AppLanguage.EN): String {
+internal fun formatTimelineDay(dayStartMs: Long, lang: AppLanguage = AppLanguage.EN): String {
     val today = dayStartMillis(System.currentTimeMillis())
     val yesterday = today - 86_400_000L
     return when (dayStartMs) {

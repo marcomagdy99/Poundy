@@ -62,6 +62,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.masarifi.app.ui.MainViewModel
 import com.masarifi.app.ui.MasarifiTheme
+import com.masarifi.app.ui.screens.AccountDetailScreen
 import com.masarifi.app.ui.screens.AccountsScreen
 import com.masarifi.app.ui.screens.AutoTrackingScreen
 import com.masarifi.app.ui.screens.BudgetsAndDebtsScreen
@@ -277,7 +278,7 @@ private fun LockScreen(
 }
 
 private enum class AppRoute {
-    WALLET, BILLS, STATS, NOTES, ACCOUNTS, SETTINGS, RULES, AUTO_TRACKING, IGNORED, MERCHANT_RULES, BUDGETS_DEBTS, HOUSEHOLD, MISSED_MESSAGES, GOALS_TABS
+    WALLET, BILLS, STATS, NOTES, ACCOUNTS, ACCOUNT_DETAIL, SETTINGS, RULES, AUTO_TRACKING, IGNORED, MERCHANT_RULES, BUDGETS_DEBTS, HOUSEHOLD, MISSED_MESSAGES, GOALS_TABS
 }
 
 @Composable
@@ -328,6 +329,7 @@ private fun MasarifiShell(
     val statusMessage by vm.statusMessage.collectAsStateWithLifecycle()
 
     var route by remember { mutableStateOf(AppRoute.WALLET) }
+    var detailAccountId by remember { mutableStateOf<Long?>(null) }
     val showBottomBar = route == AppRoute.WALLET || route == AppRoute.BILLS || route == AppRoute.STATS || route == AppRoute.NOTES
 
     BackHandler(enabled = route != AppRoute.WALLET) {
@@ -379,6 +381,7 @@ private fun MasarifiShell(
                     autoInstapayFee = autoInstapayFee,
                     onAutoInstapayFeeChange = vm::setAutoInstapayFee,
                     onOpenAccounts = { route = AppRoute.ACCOUNTS },
+                    onOpenAccountDetail = { detailAccountId = it; route = AppRoute.ACCOUNT_DETAIL },
                     onOpenBills = { route = AppRoute.BILLS },
                     onOpenSettings = { route = AppRoute.SETTINGS },
                     onOpenMissedMessages = { route = AppRoute.MISSED_MESSAGES },
@@ -418,8 +421,34 @@ private fun MasarifiShell(
                     onDeleteAccount = vm::deleteAccount,
                     onMoveTransactionsAndDelete = vm::moveTransactionsAndDeleteAccount,
                     onReconcileAccount = vm::reconcileAccount,
-                    onMoveAccount = vm::moveAccount
+                    onMoveAccount = vm::moveAccount,
+                    onOpenAccountDetail = { detailAccountId = it; route = AppRoute.ACCOUNT_DETAIL }
                 )
+                AppRoute.ACCOUNT_DETAIL -> {
+                    val detailAccount = accounts.firstOrNull { it.id == detailAccountId }
+                    if (detailAccount == null) {
+                        route = AppRoute.WALLET
+                    } else {
+                        AccountDetailScreen(
+                            account = detailAccount,
+                            accounts = accounts,
+                            transactions = transactions,
+                            hideAmounts = privacyMode,
+                            atmToCashWallet = atmToCash,
+                            onAtmToCashChange = vm::setAtmToCashWallet,
+                            autoInstapayFee = autoInstapayFee,
+                            onAutoInstapayFeeChange = vm::setAutoInstapayFee,
+                            onBack = { route = AppRoute.WALLET },
+                            onSaveAccount = vm::saveAccount,
+                            onAddTransaction = { accId, type, amount, cat, merchant, note, toId, photoUri, tripTag, timestamp ->
+                                vm.addTransaction(accId, type, amount, cat, merchant, note, toId, photoUri, tripTag, timestamp)
+                            },
+                            onUpdateTransactionDetails = vm::updateTransactionDetails,
+                            onMarkAsTransfer = vm::markAsTransfer,
+                            onDeleteTransaction = vm::deleteTransaction
+                        )
+                    }
+                }
                 AppRoute.SETTINGS -> SettingsScreen(
                     userName = userName,
                     userEmail = userEmail,
