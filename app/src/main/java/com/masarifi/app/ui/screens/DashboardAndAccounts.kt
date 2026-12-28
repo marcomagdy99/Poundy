@@ -138,6 +138,8 @@ import com.masarifi.app.ui.tr
 import com.masarifi.app.ui.AppLanguage
 import com.masarifi.app.ui.LocalAppLanguage
 
+private data class AnswerCard(val id: String, val title: String, val body: String, val action: String, val onAction: () -> Unit)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
@@ -147,6 +149,10 @@ fun DashboardScreen(
     paidKeysCsv: String = "",
     pausedIdsCsv: String = "",
     missedMessagesCount: Int = 0,
+    missedRawTexts: List<String> = emptyList(),
+    ignoredCardsCsv: String = "",
+    dismissedNeedsAnswerCsv: String = "",
+    onDismissNeedsAnswer: (String) -> Unit = {},
     lastSmsIngestAt: Long = 0L,
     lastNotifIngestAt: Long = 0L,
     userName: String = "",
@@ -221,6 +227,8 @@ fun DashboardScreen(
         }
     }
     var showAccountDialog by remember { mutableStateOf(false) }
+    var accountPresetLast4 by remember { mutableStateOf("") }
+    var showAtmChoiceDialog by remember { mutableStateOf(false) }
     var editingTx by remember { mutableStateOf<TransactionEntity?>(null) }
     var scannedDraft by remember { mutableStateOf<com.masarifi.app.data.ScannedReceipt?>(null) }
     var searchQuery by remember { mutableStateOf("") }
@@ -356,62 +364,6 @@ fun DashboardScreen(
                     lastSmsIngestAt = lastSmsIngestAt,
                     lastNotifIngestAt = lastNotifIngestAt
                 )
-                if (missedMessagesCount > 0) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onOpenMissedMessages),
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                tr(
-                                    "$missedMessagesCount message(s) not recorded — tap to review",
-                                    "$missedMessagesCount رسالة لم تُسجّل — اضغط للمراجعة",
-                                    "$missedMessagesCount Nachricht(en) nicht erfasst — tippen",
-                                    "$missedMessagesCount message(s) non enregistré(s) — voir"
-                                ),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(">", fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-                val cardsWithoutLimit = accounts.filter {
-                    it.type == AccountType.CREDIT_CARD && it.creditLimit <= 0L
-                }
-                if (cardsWithoutLimit.isNotEmpty()) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().clickable { onOpenAccounts() },
-                        shape = RoundedCornerShape(14.dp),
-                        color = ExpenseRed.copy(alpha = 0.10f)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                tr(
-                                    "Set the credit limit for ${cardsWithoutLimit.first().name} to see what you owe",
-                                    "حدد حد كارت ${cardsWithoutLimit.first().name} عشان تشوف عليك كام",
-                                    "Limit für ${cardsWithoutLimit.first().name} festlegen",
-                                    "Définir la limite de ${cardsWithoutLimit.first().name}"
-                                ),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = ExpenseRed
-                            )
-                            Text(">", fontWeight = FontWeight.Bold, color = ExpenseRed)
-                        }
-                    }
-                }
                 // Greeting
                 Column {
                     Text(
@@ -731,7 +683,7 @@ fun DashboardScreen(
                         modifier = Modifier
                             .width(74.dp)
                             .height(144.dp)
-                            .clickable { showAccountDialog = true },
+                            .clickable { accountPresetLast4 = ""; showAccountDialog = true },
                         shape = RoundedCornerShape(18.dp),
                         color = Color.Transparent,
                         border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
@@ -742,6 +694,117 @@ fun DashboardScreen(
                                 contentDescription = "Add account",
                                 tint = MaterialTheme.colorScheme.primary
                             )
+                        }
+                    }
+                }
+            }
+        }
+
+
+        item {
+            val dismissed = com.masarifi.app.domain.parseDismissedNeedsAnswer(dismissedNeedsAnswerCsv)
+            val cards = mutableListOf<AnswerCard>()
+            if (missedMessagesCount > 0 && "missed" !in dismissed) {
+                cards += AnswerCard(
+                    "missed",
+                    tr("$missedMessagesCount message(s) to sort", "$missedMessagesCount رسالة محتاجة مراجعة", "$missedMessagesCount Nachricht(en) zu prüfen", "$missedMessagesCount message(s) à trier"),
+                    tr("Bank messages Poundy could not record. Review or convert them.", "رسائل بنك ما اتسجلتش. راجعها أو حوّلها لمعاملات.", "Nicht erfasste Banknachrichten prüfen.", "Messages bancaires non enregistrés à vérifier."),
+                    tr("Review now", "راجع دلوقتي", "Jetzt prüfen", "Vérifier"),
+                    onOpenMissedMessages
+                )
+            }
+            accounts.filter { it.type == AccountType.CREDIT_CARD && it.creditLimit <= 0L }
+                .forEach { card ->
+                    val id = "limit:${card.id}"
+                    if (id !in dismissed) cards += AnswerCard(
+                        id,
+                        tr("Set the limit for ${card.name}", "حدد ليميت ${card.name}", "Limit für ${card.name} festlegen", "Définir la limite de ${card.name}"),
+                        tr("Without a limit Poundy cannot show what you owe on this card.", "من غير ليميت مش هنعرف نحسب عليك كام في الكارت ده.", "Ohne Limit ist der offene Betrag unbekannt.", "Sans limite, le montant dû est inconnu."),
+                        tr("Set limit", "حدد الليميت", "Limit festlegen", "Définir"),
+                        { onOpenAccountDetail(card.id) }
+                    )
+                }
+            val unknownCards = remember(accounts, transactions, missedRawTexts, ignoredCardsCsv) {
+                com.masarifi.app.domain.unknownLast4s(
+                    missedRawTexts + transactions.map { it.rawMessage },
+                    accounts.map { it.last4 },
+                    ignoredCardsCsv
+                )
+            }
+            unknownCards.forEach { last4 ->
+                val id = "unknown:$last4"
+                if (id !in dismissed) cards += AnswerCard(
+                    id,
+                    "•••• $last4 " + tr("isn't in Poundy", "مش موجود في Poundy", "ist nicht in Poundy", "n'est pas dans Poundy"),
+                    tr("Its transactions land in your main account. Add it so they go to the right place.", "معاملاته بتروح للحساب الرئيسي. ضيفه عشان تروح مكانها الصح.", "Seine Buchungen landen im Hauptkonto.", "Ses transactions vont sur le compte principal."),
+                    tr("Add it", "ضيفه", "Hinzufügen", "Ajouter"),
+                    { accountPresetLast4 = last4; showAccountDialog = true }
+                )
+            }
+            if (!atmToCashWallet && "atm" !in dismissed) {
+                val cycleStart = com.masarifi.app.domain.cycleStartMillis(transactions, monthStartSalaryMode, monthStartDay)
+                val withdrawals = transactions.filter {
+                    it.timestamp >= cycleStart && it.type == TransactionType.EXPENSE &&
+                        it.category.equals("ATM Withdrawal", ignoreCase = true)
+                }
+                if (withdrawals.isNotEmpty()) {
+                    cards += AnswerCard(
+                        "atm",
+                        tr("${withdrawals.size} cash withdrawal(s) • ${formatEgp(withdrawals.sumOf { it.amount }, hidden = hideAmounts)}",
+                           "${withdrawals.size} سحب كاش • ${formatEgp(withdrawals.sumOf { it.amount }, hidden = hideAmounts)}",
+                           "${withdrawals.size} Bargeldabhebung(en)", "${withdrawals.size} retrait(s)"),
+                        tr("Put it in a Cash wallet, or count it as spent?", "يتحط في محفظة كاش ولا يتحسب مصروف؟", "In Cash-Wallet oder als Ausgabe?", "Portefeuille espèces ou dépense ?"),
+                        tr("Choose now", "اختار دلوقتي", "Jetzt wählen", "Choisir"),
+                        { showAtmChoiceDialog = true }
+                    )
+                }
+            }
+            if (cards.isNotEmpty()) {
+                Column(modifier = Modifier.padding(top = 6.dp)) {
+                    Text(
+                        tr("Needs an answer", "محتاج إجابة", "Braucht eine Antwort", "Besoin d'une réponse"),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(cards, key = { it.id }) { card ->
+                            Surface(
+                                modifier = Modifier.width(300.dp),
+                                shape = RoundedCornerShape(20.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                shadowElevation = 1.dp
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(card.title, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                                        IconButton(onClick = { onDismissNeedsAnswer(card.id) }, modifier = Modifier.size(28.dp)) {
+                                            Icon(Icons.Outlined.Close, contentDescription = "Dismiss", modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(card.body, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Spacer(Modifier.height(14.dp))
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth().clickable { card.onAction() },
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                                    ) {
+                                        Text(
+                                            card.action,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 14.sp,
+                                            modifier = Modifier.padding(vertical = 10.dp),
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1023,6 +1086,7 @@ fun DashboardScreen(
     if (showAccountDialog) {
         AddEditAccountDialog(
             initial = null,
+            presetLast4 = accountPresetLast4,
             atmToCashWallet = atmToCashWallet,
             onAtmToCashChange = onAtmToCashChange,
             autoInstapayFee = autoInstapayFee,
@@ -1033,6 +1097,24 @@ fun DashboardScreen(
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 Toast.makeText(ctx, "Account saved ✓", Toast.LENGTH_SHORT).show()
                 showAccountDialog = false
+            }
+        )
+    }
+
+    if (showAtmChoiceDialog) {
+        AlertDialog(
+            onDismissRequest = { showAtmChoiceDialog = false },
+            title = { Text(tr("Cash withdrawals", "سحوبات الكاش", "Bargeldabhebungen", "Retraits")) },
+            text = { Text(tr("Send future ATM withdrawals to your Cash wallet instead of counting them as spent right away?", "سحوبات الـATM الجاية تروح لمحفظة الكاش بدل ما تتحسب مصروف على طول؟", "Zukünftige Abhebungen ins Cash-Wallet?", "Envoyer les retraits vers le portefeuille espèces ?")) },
+            confirmButton = {
+                TextButton(onClick = { onAtmToCashChange(true); showAtmChoiceDialog = false }) {
+                    Text(tr("Use Cash wallet", "استخدم محفظة الكاش", "Cash-Wallet nutzen", "Utiliser espèces"))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAtmChoiceDialog = false }) {
+                    Text(tr("Keep as spent", "خليه مصروف", "Als Ausgabe lassen", "Garder en dépense"))
+                }
             }
         )
     }

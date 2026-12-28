@@ -83,6 +83,7 @@ import com.masarifi.app.ui.tr
 @Composable
 fun AddEditAccountDialog(
     initial: AccountEntity?,
+    presetLast4: String = "",
     atmToCashWallet: Boolean = false,
     onAtmToCashChange: (Boolean) -> Unit = {},
     autoInstapayFee: Boolean = false,
@@ -100,7 +101,7 @@ fun AddEditAccountDialog(
     var pickingType by remember { mutableStateOf(initial == null) }
     var balanceText by remember { mutableStateOf(initial?.balance?.toMoneyInputText() ?: "") }
     var limitText by remember { mutableStateOf(initial?.creditLimit?.takeIf { it > 0L }?.toMoneyInputText() ?: "") }
-    var last4 by remember { mutableStateOf(initial?.last4 ?: "") }
+    var last4 by remember { mutableStateOf(initial?.last4 ?: presetLast4) }
     var aliases by remember { mutableStateOf(initial?.senderAliases ?: selectedPreset.senderAliases) }
     var excludeFromTotal by remember { mutableStateOf(initial?.excludeFromTotal ?: false) }
     var gramsText by remember { mutableStateOf("") }

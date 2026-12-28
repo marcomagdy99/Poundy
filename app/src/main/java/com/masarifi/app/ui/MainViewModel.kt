@@ -85,6 +85,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val appLanguage = prefs.appLanguage.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "en")
     val ignoredCardsCsv = prefs.ignoredCardsCsv.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
     val monthStartSalaryMode = prefs.monthStartSalaryMode.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val dismissedNeedsAnswerCsv = prefs.dismissedNeedsAnswerCsv.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
+    fun dismissNeedsAnswer(id: String) = viewModelScope.launch {
+        prefs.setDismissedNeedsAnswerCsv(
+            com.masarifi.app.domain.addDismissedNeedsAnswer(dismissedNeedsAnswerCsv.value, id)
+        )
+    }
     val customCategories = prefs.customCategoriesJson.map { decodeCustomCategories(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CustomCategoriesState())
 

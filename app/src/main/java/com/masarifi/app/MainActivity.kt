@@ -297,6 +297,7 @@ private fun MasarifiShell(
     val merchantRules by vm.merchantRules.collectAsStateWithLifecycle()
     val ignored by vm.ignoredEntries.collectAsStateWithLifecycle()
     val ignoredCardsCsv by vm.ignoredCardsCsv.collectAsStateWithLifecycle()
+    val dismissedNeedsAnswerCsv by vm.dismissedNeedsAnswerCsv.collectAsStateWithLifecycle()
     val customCategories by vm.customCategories.collectAsStateWithLifecycle()
     val ignoredMessages by vm.ignoredMessages.collectAsStateWithLifecycle()
     val lastSmsIngestAt by vm.lastSmsIngestAt.collectAsStateWithLifecycle()
@@ -374,6 +375,10 @@ private fun MasarifiShell(
                     paidKeysCsv = paidCommitments,
                     pausedIdsCsv = pausedCommitments,
                     missedMessagesCount = ignoredMessages.size,
+                    missedRawTexts = ignoredMessages.map { it.rawText },
+                    ignoredCardsCsv = ignoredCardsCsv,
+                    dismissedNeedsAnswerCsv = dismissedNeedsAnswerCsv,
+                    onDismissNeedsAnswer = vm::dismissNeedsAnswer,
                     lastSmsIngestAt = lastSmsIngestAt,
                     lastNotifIngestAt = lastNotifIngestAt,
                     userName = userName,

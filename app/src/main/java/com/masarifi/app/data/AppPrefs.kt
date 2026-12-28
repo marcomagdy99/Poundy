@@ -47,6 +47,7 @@ class AppPrefs(private val context: Context) {
     private val ignoredCardsKey = stringPreferencesKey("ignored_cards_csv")
     private val monthStartSalaryKey = booleanPreferencesKey("month_start_salary_mode")
     private val customCategoriesKey = stringPreferencesKey("custom_categories_json")
+    private val dismissedNeedsAnswerKey = stringPreferencesKey("dismissed_needs_answer_csv")
 
     val themeMode: Flow<ThemeMode> = context.dataStore.data.map { prefs ->
         runCatching { ThemeMode.valueOf(prefs[themeKey] ?: ThemeMode.SYSTEM.name) }
@@ -85,6 +86,7 @@ class AppPrefs(private val context: Context) {
     val ignoredCardsCsv: Flow<String> = context.dataStore.data.map { it[ignoredCardsKey] ?: "" }
     val monthStartSalaryMode: Flow<Boolean> = context.dataStore.data.map { it[monthStartSalaryKey] ?: false }
     val customCategoriesJson: Flow<String> = context.dataStore.data.map { it[customCategoriesKey] ?: "" }
+    val dismissedNeedsAnswerCsv: Flow<String> = context.dataStore.data.map { it[dismissedNeedsAnswerKey] ?: "" }
 
     suspend fun setThemeMode(mode: ThemeMode) { context.dataStore.edit { it[themeKey] = mode.name } }
     suspend fun setBiometricEnabled(v: Boolean) { context.dataStore.edit { it[biometricKey] = v } }
@@ -118,6 +120,7 @@ class AppPrefs(private val context: Context) {
     suspend fun setIgnoredCardsCsv(csv: String) { context.dataStore.edit { it[ignoredCardsKey] = csv } }
     suspend fun setMonthStartSalaryMode(v: Boolean) { context.dataStore.edit { it[monthStartSalaryKey] = v } }
     suspend fun setCustomCategoriesJson(json: String) { context.dataStore.edit { it[customCategoriesKey] = json } }
+    suspend fun setDismissedNeedsAnswerCsv(csv: String) { context.dataStore.edit { it[dismissedNeedsAnswerKey] = csv } }
 
     /** All user settings a backup carries, read in one DataStore snapshot. */
     suspend fun backupSnapshot(): BackupPrefs {
