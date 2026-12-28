@@ -168,7 +168,7 @@ fun DashboardScreen(
         accounts.filter { !it.excludeFromTotal && it.type != AccountType.CREDIT_CARD }.sumOf { it.balance }
     }
     val totalCreditOwed = remember(accounts) {
-        accounts.filter { !it.excludeFromTotal && it.type == AccountType.CREDIT_CARD }.sumOf { it.creditSpent }
+        accounts.filter { it.type == AccountType.CREDIT_CARD }.sumOf { it.creditSpent }
     }
     val todayStart = remember { startOfTodayMillis() }
     val todaySpend = remember(transactions, todayStart) {

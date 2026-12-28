@@ -1,6 +1,6 @@
-# Masarifi
+# Poundy
 
-Personal Android expense tracker (English UI, EGP) built with Kotlin, Jetpack Compose, Room, DataStore, BiometricPrompt, and Glance AppWidget.
+Personal Android expense tracker built for Egypt (Arabic/English UI with RTL, EGP; internal name Masarifi) built with Kotlin, Jetpack Compose, Room, DataStore, BiometricPrompt, and Glance AppWidget.
 
 ## Features Included
 - **Dashboard:** Total EGP balance, today's spend, quick actions (`Add`, `Transfer`, `Bills`, `More`, `Quick Cash Expense`), horizontal Accounts carousel + dashed `+` card, recent transactions.
@@ -15,8 +15,8 @@ Personal Android expense tracker (English UI, EGP) built with Kotlin, Jetpack Co
   - **Rules & Test** screen inside `More > Settings` to edit keywords and paste any message to test parsing.
 - **Accounts:** Bank Account, Credit Card (Limit / Spent / Available bar), Mobile Wallet, Prepaid Card, Cash — preloaded with Egyptian banks/wallets.
 - **Commitments:** Grouped **Money Going Out** (Subscriptions/Bills grid, Egyptian Installments grid, Gam3eya with share/months/turn/collected, Credit Card bill) and **Money Coming In** (Salary/Income, Bank Certificate).
-- **Monthly Stats:** Income/Expense/Net + category donut chart (no Excel/CSV export).
-- **Security & Theme:** System / Light / Dark theme switcher + Fingerprint/Biometric lock.
+- **Monthly Stats & Export:** Income/Expense/Net + category donut chart, CSV/HTML/PDF export, and encrypted JSON backup (schema 3, money stored as Long piasters).
+- **Security & Theme:** System / Light / Dark theme switcher, fail-closed Fingerprint/Biometric lock, privacy mode, and no cloud backup of the database.
 - **Home Screen Widget:** Glance widget showing total EGP balance and today's spend.
 
 ## Build the APK

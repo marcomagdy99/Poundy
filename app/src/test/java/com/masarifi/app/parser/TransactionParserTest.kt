@@ -271,11 +271,11 @@ class TransactionParserTest {
             name = "QNB",
             bankKey = "qnb",
             type = AccountType.BANK,
-            balance = 1446891L,
-            last4 = "8276",
+            balance = 500000L,
+            last4 = "1234",
             senderAliases = "QNB,QNB Alahli,QNB EGYPT,QNBEgypt"
         )
-        val sms = "Your Credit Card ****1076 had a Successful transaction of EGP 15 @Orange - Home Internet, your available bal.EGP 59985. For Inquiries call 19700."
+        val sms = "Your Credit Card ****9876 had a Successful transaction of EGP 15 @Orange - Home Internet, your available bal.EGP 9000. For Inquiries call 19700."
         val res = TransactionParser.parse(
             sender = "QNB EGYPT",
             body = sms,
@@ -286,10 +286,10 @@ class TransactionParserTest {
         assertEquals(TransactionType.EXPENSE, res.type)
         assertEquals(1500L, res.amount)
         assertEquals("Orange - Home Internet", res.merchant)
-        assertEquals("1076", res.last4)
+        assertEquals("9876", res.last4)
         assertTrue(res.isCreditCard)
-        assertEquals(null, res.matchedAccountId) // Must NOT be stolen by debit card 8276!
-        assertEquals(5998500L, res.reportedBalance)
+        assertEquals(null, res.matchedAccountId) // Must NOT be stolen by debit card 1234!
+        assertEquals(900000L, res.reportedBalance)
     }
 
     @Test
@@ -306,11 +306,11 @@ class TransactionParserTest {
             name = "QNB",
             bankKey = "qnb",
             type = AccountType.BANK,
-            balance = 1483800L,
-            last4 = "8276",
+            balance = 500000L,
+            last4 = "1234",
             senderAliases = "QNB,QNB Alahli,QNB EGYPT,QNBEgypt"
         )
-        val sms = "Your Debit Card **8276 had a Successful transaction of EGP 234.64 @EZABY PH C082,your available bal.EGP14448.84 for lost/stolen card call 19700"
+        val sms = "Your Debit Card **1234 had a Successful transaction of EGP 200.50 @EZABY PH C082,your available bal.EGP4800.25 for lost/stolen card call 19700"
         val res = TransactionParser.parse(
             sender = "QNB EGYPT",
             body = sms,
@@ -319,11 +319,11 @@ class TransactionParserTest {
             accounts = qnbAccounts
         ) as ParseOutcome.Matched
         assertEquals(TransactionType.EXPENSE, res.type)
-        assertEquals(23464L, res.amount)
+        assertEquals(20050L, res.amount)
         assertEquals("EZABY PH C082", res.merchant)
-        assertEquals("8276", res.last4)
+        assertEquals("1234", res.last4)
         assertEquals(4L, res.matchedAccountId)
-        assertEquals(1444884L, res.reportedBalance)
+        assertEquals(480025L, res.reportedBalance)
     }
 
     @Test
@@ -333,11 +333,11 @@ class TransactionParserTest {
             name = "QNB",
             bankKey = "qnb",
             type = AccountType.BANK,
-            balance = 1483800L,
-            last4 = "8276",
+            balance = 500000L,
+            last4 = "1234",
             senderAliases = "QNB,QNB Alahli,QNB EGYPT,QNBEgypt"
         )
-        val sms = "Your Debit Card **8276 had a Successful transaction of EGP 43.75 @KAZYON,your balance is EGP 14,794.25"
+        val sms = "Your Debit Card **1234 had a Successful transaction of EGP 40.25 @KAZYON,your balance is EGP 4,760.00"
         val res = TransactionParser.parse(
             sender = "QNB EGYPT",
             body = sms,
@@ -346,12 +346,12 @@ class TransactionParserTest {
             accounts = qnbAccounts
         ) as ParseOutcome.Matched
         assertEquals(TransactionType.EXPENSE, res.type)
-        assertEquals(4375L, res.amount)
+        assertEquals(4025L, res.amount)
         assertEquals("KAZYON", res.merchant)
         assertEquals("Groceries", res.category)
-        assertEquals("8276", res.last4)
+        assertEquals("1234", res.last4)
         assertEquals(4L, res.matchedAccountId)
-        assertEquals(1479425L, res.reportedBalance)
+        assertEquals(476000L, res.reportedBalance)
     }
 
     @Test

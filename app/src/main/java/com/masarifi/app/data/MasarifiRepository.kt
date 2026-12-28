@@ -406,11 +406,12 @@ class MasarifiRepository(
                     sender.contains(it.shortName, ignoreCase = true) ||
                     sender.contains(it.key, ignoreCase = true)
             }
-            // Start slightly ahead by this purchase so the adjustBalance(-amount) below lands on reportedBalance.
-            val seedBalance = if (parsed.reportedBalance != null && parsed.type == TransactionType.EXPENSE) {
-                parsed.reportedBalance + parsed.amount
-            } else {
-                parsed.reportedBalance ?: 0L
+            // Seed so the balance adjustment below lands exactly on the reported available
+            // balance: ahead by the amount for a purchase, behind it for a refund/payment.
+            val seedBalance = when {
+                parsed.reportedBalance == null -> 0L
+                parsed.type == TransactionType.EXPENSE -> parsed.reportedBalance + parsed.amount
+                else -> parsed.reportedBalance - parsed.amount
             }
             val newAcc = AccountEntity(
                 name = "${preset?.name ?: parsed.bankName} Credit Card",
