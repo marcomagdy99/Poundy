@@ -1541,11 +1541,35 @@ private fun AddTransactionDialog(
         } else {
             selectorRow("CATEGORY", category, "category") { CategoryIconBadge(category, sizeDp = 36) }
             if (expandedSection == "category") {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(categories) { c ->
-                        FilterChip(selected = category == c, onClick = { category = c; expandedSection = "" },
-                            leadingIcon = { val (ic, tint) = categoryIcon(c); Icon(ic, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp)) },
-                            label = { Text(c) })
+                var catSearch by remember { mutableStateOf("") }
+                OutlinedTextField(
+                    value = catSearch, onValueChange = { catSearch = it },
+                    label = { Text("Search categories...") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                val groups: Map<String, List<String>> = if (type == TransactionType.INCOME)
+                    mapOf("Income" to categories) else EgyptianPresets.categoryGroups
+                groups.forEach { (group, catsInGroup) ->
+                    val visible = catsInGroup.filter { catSearch.isBlank() || it.contains(catSearch, ignoreCase = true) }
+                    if (visible.isNotEmpty()) {
+                        Text(group.uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                            Column {
+                                visible.forEachIndexed { index, c ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().clickable { category = c; expandedSection = "" }
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        CategoryIconBadge(c, sizeDp = 36)
+                                        Spacer(Modifier.width(12.dp))
+                                        Text(c, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                        if (c == category) Text("✓", fontSize = 20.sp, color = BrandTeal, fontWeight = FontWeight.Bold)
+                                    }
+                                    if (index < visible.lastIndex) Box(Modifier.fillMaxWidth().padding(start = 62.dp).height(1.dp).background(MaterialTheme.colorScheme.surfaceVariant))
+                                }
+                            }
+                        }
                     }
                 }
             }
