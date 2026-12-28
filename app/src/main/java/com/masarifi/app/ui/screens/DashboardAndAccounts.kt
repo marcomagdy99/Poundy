@@ -122,6 +122,7 @@ import com.masarifi.app.data.model.TransactionType
 import com.masarifi.app.ui.BrandBlue
 import com.masarifi.app.ui.BrandTeal
 import com.masarifi.app.ui.CategoryIconBadge
+import com.masarifi.app.ui.categoryIcon
 import com.masarifi.app.ui.ExpenseRed
 import com.masarifi.app.ui.IncomeGreen
 import com.masarifi.app.ui.formatEgp
@@ -350,6 +351,35 @@ fun DashboardScreen(
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(">", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                val cardsWithoutLimit = accounts.filter {
+                    it.type == AccountType.CREDIT_CARD && it.creditLimit <= 0L
+                }
+                if (cardsWithoutLimit.isNotEmpty()) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().clickable { onOpenAccounts() },
+                        shape = RoundedCornerShape(14.dp),
+                        color = ExpenseRed.copy(alpha = 0.10f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                tr(
+                                    "Set the credit limit for ${cardsWithoutLimit.first().name} to see what you owe",
+                                    "حدد حد كارت ${cardsWithoutLimit.first().name} عشان تشوف عليك كام",
+                                    "Limit für ${cardsWithoutLimit.first().name} festlegen",
+                                    "Définir la limite de ${cardsWithoutLimit.first().name}"
+                                ),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ExpenseRed
+                            )
+                            Text(">", fontWeight = FontWeight.Bold, color = ExpenseRed)
                         }
                     }
                 }
@@ -1436,7 +1466,7 @@ private fun AddTransactionDialog(
             Text("CATEGORY", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(categories) { c ->
-                    FilterChip(selected = category == c, onClick = { category = c }, label = { Text(c) })
+                    FilterChip(selected = category == c, onClick = { category = c }, leadingIcon = { val (ic, tint) = categoryIcon(c); Icon(ic, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp)) }, label = { Text(c) })
                 }
             }
         }
@@ -1492,12 +1522,39 @@ private fun EditTransactionDialog(
             }
         }
     ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+        ) {
+            CategoryIconBadge(selectedCategory, sizeDp = 52)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                (if (tx.type == TransactionType.EXPENSE) "-" else if (tx.type == TransactionType.INCOME) "+" else "") +
+                    formatEgp(kotlin.math.abs(tx.amount)),
+                color = when (tx.type) {
+                    TransactionType.EXPENSE -> ExpenseRed
+                    TransactionType.INCOME -> IncomeGreen
+                    else -> MaterialTheme.colorScheme.onSurface
+                },
+                fontSize = 34.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                "${tx.merchant} • ${formatShortDate(tx.timestamp)}",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp
+            )
+        }
         Text("CATEGORY", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(cats) { cat ->
                 FilterChip(
                     selected = selectedCategory == cat,
                     onClick = { selectedCategory = cat },
+                    leadingIcon = {
+                        val (ic, tint) = categoryIcon(cat)
+                        Icon(ic, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+                    },
                     label = { Text(cat) }
                 )
             }
