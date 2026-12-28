@@ -316,6 +316,14 @@ class TransactionParserTest {
     }
 
     @Test
+    fun namesIpnCardPaymentAsTransferNotCardDigits() {
+        val sms = "IPN transfer of EGP 50.00 credited to your Credit Card ****9876. Your available balance is EGP 9050."
+        val res = TransactionParser.parse("QNB EGYPT", sms, "", rules, accounts) as ParseOutcome.Matched
+        assertEquals("IPN Transfer", res.merchant)
+        assertEquals("Transfer", res.category)
+    }
+
+    @Test
     fun ignoresOrangeLineRechargeConfirmation() {
         val sms = "تم شحن خطك بمبلغ15.00ج بنجاح. رصيدك الحالى  10.66ج .متنساش هدية الشحنة! كلم #012# او ادخل على My Orange واختار هديتك .."
         val res = TransactionParser.parse("Orange", sms, "", rules, accounts)

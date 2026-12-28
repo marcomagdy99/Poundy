@@ -298,7 +298,11 @@ object TransactionParser {
             pattern.isNotEmpty() && (lowerBody.contains(pattern) || merchant.lowercase(Locale.ROOT).contains(pattern))
         }?.category
 
-        val category = customCategory ?: if (isAtm) "ATM Withdrawal" else autoCategorize(lowerBody)
+        val category = customCategory ?: when {
+            isAtm -> "ATM Withdrawal"
+            merchant == "IPN Transfer" -> "Transfer"
+            else -> autoCategorize(lowerBody)
+        }
 
         // The fingerprint carries no time bucket: two alerts for one purchase must collapse even when
         // they straddle a 5-minute boundary. Dedupe happens over a real time window in the repository.
@@ -424,8 +428,11 @@ object TransactionParser {
     }
 
     private fun extractMerchant(text: String, fallbackBank: String): String {
+        if (Regex("(?i)\\bipn\\b").containsMatchIn(text)) return "IPN Transfer"
         val raw = merchantAtRegex.find(text)?.groupValues?.get(1)?.trim() ?: return fallbackBank
-        return raw.trimEnd('.', ',', '-', ':').take(28).ifBlank { fallbackBank }
+        val cleaned = raw.trimEnd('.', ',', '-', ':').take(28)
+        // A capture with no letters is a card/reference fragment, not a merchant.
+        return if (cleaned.any { it.isLetter() }) cleaned else fallbackBank
     }
 
     private fun matchAccount(
