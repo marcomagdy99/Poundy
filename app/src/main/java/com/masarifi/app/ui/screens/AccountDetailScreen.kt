@@ -68,7 +68,7 @@ fun AccountDetailScreen(
     onBack: () -> Unit,
     onSaveAccount: (AccountEntity) -> Unit,
     onAddTransaction: (Long, TransactionType, Long, String, String, String, Long?, String, String, Long) -> Unit,
-    onUpdateTransactionDetails: (Long, String, String, String, String) -> Unit = { _, _, _, _, _ -> },
+    onUpdateTransactionFull: (TransactionEntity) -> Unit = {},
     onMarkAsTransfer: (Long) -> Unit = {},
     onDeleteTransaction: (Long) -> Unit = {}
 ) {
@@ -308,9 +308,10 @@ fun AccountDetailScreen(
     editingTx?.let { tx ->
         EditTransactionDialog(
             tx = tx,
+            accounts = accounts,
             onDismiss = { editingTx = null },
-            onSaveDetails = { newCat, newNote, newTripTag, newPhotoUri ->
-                onUpdateTransactionDetails(tx.id, newCat, newNote, newTripTag, newPhotoUri)
+            onSaveFull = { updated ->
+                onUpdateTransactionFull(updated)
                 editingTx = null
             },
             onMarkTransfer = {

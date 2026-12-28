@@ -391,6 +391,7 @@ private fun MasarifiShell(
                     onSaveAccount = vm::saveAccount,
                     onUpdateCategory = vm::updateCategory,
                     onUpdateTransactionDetails = vm::updateTransactionDetails,
+                    onUpdateTransactionFull = vm::updateTransactionFull,
                     onSaveMerchantRule = vm::saveMerchantRule,
                     onMarkAsTransfer = vm::markAsTransfer,
                     onDeleteTransaction = vm::deleteTransaction
@@ -443,7 +444,7 @@ private fun MasarifiShell(
                             onAddTransaction = { accId, type, amount, cat, merchant, note, toId, photoUri, tripTag, timestamp ->
                                 vm.addTransaction(accId, type, amount, cat, merchant, note, toId, photoUri, tripTag, timestamp)
                             },
-                            onUpdateTransactionDetails = vm::updateTransactionDetails,
+                            onUpdateTransactionFull = vm::updateTransactionFull,
                             onMarkAsTransfer = vm::markAsTransfer,
                             onDeleteTransaction = vm::deleteTransaction
                         )

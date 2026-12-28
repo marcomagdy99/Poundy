@@ -113,6 +113,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repo.addManualTransaction(accountId, type, amount, category, merchant, note, toAccountId, timestamp = timestamp, photoUri = photoUri, tripTag = tripTag)
     }
 
+    fun updateTransactionFull(tx: TransactionEntity) = viewModelScope.launch {
+        repo.updateTransactionFull(tx)
+    }
+
     fun updateCategory(txId: Long, category: String) = viewModelScope.launch {
         repo.updateTransactionCategory(txId, category)
     }

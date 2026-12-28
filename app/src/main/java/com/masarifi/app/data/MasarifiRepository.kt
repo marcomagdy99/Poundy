@@ -18,6 +18,7 @@ import com.masarifi.app.data.model.ParserRuleEntity
 import com.masarifi.app.data.model.TransactionEntity
 import com.masarifi.app.data.model.TransactionSource
 import com.masarifi.app.data.model.TransactionType
+import com.masarifi.app.domain.editBalanceDeltas
 import com.masarifi.app.domain.toPiasters
 import com.masarifi.app.parser.ParseOutcome
 import com.masarifi.app.parser.TransactionParser
@@ -155,6 +156,22 @@ class MasarifiRepository(
         if (type == TransactionType.EXPENSE) checkSpendingAlerts(tx.copy(id = id))
         MasarifiWidgetUpdater.refresh(context)
         return id
+    }
+
+    /**
+     * Full edit: reverts the old transaction's balance effect and applies the new
+     * one in the same DB transaction, so type/amount/account changes stay consistent.
+     */
+    suspend fun updateTransactionFull(updated: TransactionEntity) {
+        if (updated.amount <= 0L) return
+        db.withTransaction {
+            val old = db.transactionDao().getById(updated.id) ?: return@withTransaction
+            editBalanceDeltas(old, updated).forEach { (accountId, delta) ->
+                db.accountDao().adjustBalance(accountId, delta)
+            }
+            db.transactionDao().update(updated)
+        }
+        MasarifiWidgetUpdater.refresh(context)
     }
 
     suspend fun updateTransactionCategory(id: Long, category: String) {

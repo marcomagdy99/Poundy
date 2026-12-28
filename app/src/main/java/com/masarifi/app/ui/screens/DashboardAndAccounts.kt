@@ -168,6 +168,7 @@ fun DashboardScreen(
     onSaveAccount: (AccountEntity) -> Unit,
     onUpdateCategory: (Long, String) -> Unit,
     onUpdateTransactionDetails: (Long, String, String, String, String) -> Unit = { _, _, _, _, _ -> },
+    onUpdateTransactionFull: (TransactionEntity) -> Unit = {},
     onSaveMerchantRule: (String, String) -> Unit = { _, _ -> },
     onMarkAsTransfer: (Long) -> Unit,
     onDeleteTransaction: (Long) -> Unit
@@ -966,11 +967,12 @@ fun DashboardScreen(
     editingTx?.let { tx ->
         EditTransactionDialog(
             tx = tx,
+            accounts = accounts,
             onDismiss = { editingTx = null },
-            onSaveDetails = { newCat, newNote, newTripTag, newPhotoUri ->
-                onUpdateTransactionDetails(tx.id, newCat, newNote, newTripTag, newPhotoUri)
-                if (askSaveMerchantRule && newCat != tx.category && tx.merchant.isNotBlank()) {
-                    onSaveMerchantRule(tx.merchant, newCat)
+            onSaveFull = { updated ->
+                onUpdateTransactionFull(updated)
+                if (askSaveMerchantRule && updated.category != tx.category && updated.merchant.isNotBlank()) {
+                    onSaveMerchantRule(updated.merchant, updated.category)
                 }
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 Toast.makeText(ctx, "Updated ✓", Toast.LENGTH_SHORT).show()
@@ -1639,75 +1641,235 @@ internal fun AddTransactionDialog(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun EditTransactionDialog(
     tx: TransactionEntity,
+    accounts: List<AccountEntity>,
     onDismiss: () -> Unit,
-    onSaveDetails: (String, String, String, String) -> Unit,
+    onSaveFull: (TransactionEntity) -> Unit,
     onMarkTransfer: () -> Unit,
     onDelete: () -> Unit
 ) {
     val ctx = LocalContext.current
-    val cats = if (tx.type == TransactionType.INCOME) EgyptianPresets.incomeCategories else EgyptianPresets.expenseCategories
-    var selectedCategory by remember(tx.id) { mutableStateOf(tx.category) }
+    var type by remember(tx.id) { mutableStateOf(tx.type) }
+    var accountId by remember(tx.id) { mutableStateOf(tx.accountId) }
+    var toAccountId by remember(tx.id) {
+        mutableStateOf(tx.toAccountId ?: accounts.firstOrNull { it.id != tx.accountId }?.id)
+    }
+    var amountText by remember(tx.id) { mutableStateOf(kotlin.math.abs(tx.amount).toMoneyInputText()) }
+    var merchant by remember(tx.id) { mutableStateOf(tx.merchant) }
+    var category by remember(tx.id) { mutableStateOf(tx.category) }
     var note by remember(tx.id) { mutableStateOf(tx.note) }
     var tripTag by remember(tx.id) { mutableStateOf(tx.tripTag) }
     var photoPath by remember(tx.id) { mutableStateOf(tx.photoUri) }
+    var dateMillis by remember(tx.id) { mutableStateOf(tx.timestamp) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var expandedSection by remember { mutableStateOf("") }
+    val categories = if (type == TransactionType.INCOME) EgyptianPresets.incomeCategories else EgyptianPresets.expenseCategories
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) {
-            photoPath = saveTxPhotoCopy(ctx, uri) ?: photoPath
+        if (uri != null) photoPath = saveTxPhotoCopy(ctx, uri) ?: photoPath
+    }
+    val amountColor = when (type) {
+        TransactionType.EXPENSE -> ExpenseRed
+        TransactionType.INCOME -> IncomeGreen
+        else -> BrandTeal
+    }
+    val selectedAccount = accounts.firstOrNull { it.id == accountId }
+    val selectedToAccount = accounts.firstOrNull { it.id == toAccountId }
+
+    @Composable
+    fun selectorRow(label: String, value: String, section: String, leading: @Composable () -> Unit) {
+        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Card(
+            modifier = Modifier.fillMaxWidth().clickable { expandedSection = if (expandedSection == section) "" else section },
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                leading()
+                Spacer(Modifier.width(10.dp))
+                Text(value, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text("›", fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
+
+    @Composable
+    fun accountList(list: List<AccountEntity>, selectedId: Long?, onPick: (Long) -> Unit) {
+        Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column {
+                list.forEachIndexed { index, acc ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable { onPick(acc.id) }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Outlined.Wallet, contentDescription = null, tint = BrandTeal, modifier = Modifier.size(28.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(if (acc.last4.isNotBlank()) "${acc.name} •••• ${acc.last4}" else acc.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text(acc.type.name.lowercase().replace('_', ' '), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (acc.id == selectedId) Text("✓", fontSize = 20.sp, color = BrandTeal, fontWeight = FontWeight.Bold)
+                    }
+                    if (index < list.lastIndex) Box(Modifier.fillMaxWidth().padding(start = 54.dp).height(1.dp).background(MaterialTheme.colorScheme.surfaceVariant))
+                }
+            }
+        }
+    }
+
     FullScreenFormDialog(
-        title = "${tx.merchant} • ${formatEgp(kotlin.math.abs(tx.amount))}",
+        title = when (type) {
+            TransactionType.INCOME -> "Edit Income"
+            TransactionType.TRANSFER -> "Edit Transfer"
+            else -> "Edit Expense"
+        },
         confirmLabel = "Save Changes",
         onDismiss = onDismiss,
-        onConfirm = { onSaveDetails(selectedCategory, note, tripTag, photoPath) },
+        onConfirm = {
+            val amount = parseMoneyToPiasters(amountText) ?: return@FullScreenFormDialog
+            if (amount <= 0L) return@FullScreenFormDialog
+            onSaveFull(
+                tx.copy(
+                    type = type,
+                    amount = amount,
+                    accountId = accountId,
+                    toAccountId = if (type == TransactionType.TRANSFER) toAccountId else null,
+                    category = if (type == TransactionType.TRANSFER) "Transfer" else category,
+                    merchant = merchant.ifBlank { category },
+                    note = note,
+                    tripTag = tripTag.trim(),
+                    photoUri = photoPath,
+                    timestamp = dateMillis
+                )
+            )
+        },
         secondaryAction = {
             TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Outlined.Delete, contentDescription = null, tint = ExpenseRed, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
                 Text("Delete Transaction", color = ExpenseRed)
             }
         }
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+        Row(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant).padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            CategoryIconBadge(selectedCategory, sizeDp = 52)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                (if (tx.type == TransactionType.EXPENSE) "-" else if (tx.type == TransactionType.INCOME) "+" else "") +
-                    formatEgp(kotlin.math.abs(tx.amount)),
-                color = when (tx.type) {
-                    TransactionType.EXPENSE -> ExpenseRed
-                    TransactionType.INCOME -> IncomeGreen
-                    else -> MaterialTheme.colorScheme.onSurface
-                },
-                fontSize = 34.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                "${tx.merchant} • ${formatShortDate(tx.timestamp)}",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp
-            )
+            listOf(TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.TRANSFER).forEach { t ->
+                val selected = type == t
+                Box(
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(11.dp))
+                        .background(if (selected) BrandTeal else Color.Transparent)
+                        .clickable {
+                            type = t
+                            expandedSection = ""
+                            val cats = if (t == TransactionType.INCOME) EgyptianPresets.incomeCategories else EgyptianPresets.expenseCategories
+                            if (category !in cats) category = cats.first()
+                        }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        t.name.lowercase().replaceFirstChar { it.uppercase() },
+                        fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
-        Text("CATEGORY", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(cats) { cat ->
-                FilterChip(
-                    selected = selectedCategory == cat,
-                    onClick = { selectedCategory = cat },
-                    leadingIcon = {
-                        val (ic, tint) = categoryIcon(cat)
-                        Icon(ic, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
-                    },
-                    label = { Text(cat) }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("EGP", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.width(10.dp))
+            Box(contentAlignment = Alignment.Center) {
+                if (amountText.isEmpty()) {
+                    Text("0", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
+                }
+                BasicTextField(
+                    value = amountText,
+                    onValueChange = { v -> amountText = v.filter { it.isDigit() || it == '.' } },
+                    textStyle = TextStyle(fontSize = 40.sp, fontWeight = FontWeight.Bold, color = amountColor, textAlign = TextAlign.Center),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.width(180.dp)
                 )
             }
         }
-        OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Note") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = tripTag, onValueChange = { tripTag = it }, label = { Text("Trip tag (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        if (type == TransactionType.TRANSFER) {
+            selectorRow("FROM ACCOUNT", selectedAccount?.let { if (it.last4.isNotBlank()) "${it.name} ••••${it.last4}" else it.name } ?: "Select source account", "from") {
+                Icon(Icons.Outlined.ArrowUpward, contentDescription = null, tint = BrandTeal)
+            }
+            if (expandedSection == "from") {
+                accountList(accounts, accountId) { accountId = it; expandedSection = "" }
+            }
+            selectorRow("TO ACCOUNT", selectedToAccount?.let { if (it.last4.isNotBlank()) "${it.name} ••••${it.last4}" else it.name } ?: "Select destination account", "to") {
+                Icon(Icons.Outlined.ArrowDownward, contentDescription = null, tint = BrandTeal)
+            }
+            if (expandedSection == "to") {
+                accountList(accounts.filter { it.id != accountId }, toAccountId) { toAccountId = it; expandedSection = "" }
+            }
+        } else {
+            selectorRow("CATEGORY", category, "category") { CategoryIconBadge(category, sizeDp = 36) }
+            if (expandedSection == "category") {
+                var catSearch by remember { mutableStateOf("") }
+                OutlinedTextField(
+                    value = catSearch, onValueChange = { catSearch = it },
+                    label = { Text("Search categories...") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                val groups: Map<String, List<String>> = if (type == TransactionType.INCOME)
+                    mapOf("Income" to categories) else EgyptianPresets.categoryGroups
+                groups.forEach { (group, catsInGroup) ->
+                    val visible = catsInGroup.filter { catSearch.isBlank() || it.contains(catSearch, ignoreCase = true) }
+                    if (visible.isNotEmpty()) {
+                        Text(group.uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                            Column {
+                                visible.forEachIndexed { index, c ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().clickable { category = c; expandedSection = "" }
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        CategoryIconBadge(c, sizeDp = 36)
+                                        Spacer(Modifier.width(12.dp))
+                                        Text(c, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                        if (c == category) Text("✓", fontSize = 20.sp, color = BrandTeal, fontWeight = FontWeight.Bold)
+                                    }
+                                    if (index < visible.lastIndex) Box(Modifier.fillMaxWidth().padding(start = 62.dp).height(1.dp).background(MaterialTheme.colorScheme.surfaceVariant))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            selectorRow("ACCOUNT", selectedAccount?.let { if (it.last4.isNotBlank()) "${it.name} ••••${it.last4}" else it.name } ?: "Select account", "account") {
+                Icon(Icons.Outlined.Wallet, contentDescription = null, tint = BrandTeal)
+            }
+            if (expandedSection == "account") {
+                accountList(accounts, accountId) { accountId = it; expandedSection = "" }
+            }
+        }
+        OutlinedTextField(
+            value = merchant, onValueChange = { merchant = it },
+            label = { Text("Description") }, singleLine = true, modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Note (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        selectorRow("DATE", SimpleDateFormat("MMMM d, yyyy", Locale.ENGLISH).format(Date(dateMillis)), "date") {
+            Icon(Icons.Outlined.DateRange, contentDescription = null, tint = BrandTeal)
+        }
+        if (expandedSection == "date") {
+            OutlinedButton(onClick = { showDatePicker = true }, modifier = Modifier.fillMaxWidth()) { Text("Pick date") }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(
                 onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
@@ -1721,10 +1883,9 @@ internal fun EditTransactionDialog(
                 TextButton(onClick = { photoPath = "" }) { Text("Remove", color = ExpenseRed) }
             }
         }
-        if (photoPath.isNotBlank()) {
-            TxPhotoPreview(photoPath)
-        }
-        if (tx.type != TransactionType.TRANSFER) {
+        if (photoPath.isNotBlank()) TxPhotoPreview(photoPath)
+        OutlinedTextField(value = tripTag, onValueChange = { tripTag = it }, label = { Text("Trip tag (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        if (tx.type != TransactionType.TRANSFER && type != TransactionType.TRANSFER) {
             OutlinedButton(onClick = onMarkTransfer, modifier = Modifier.fillMaxWidth()) {
                 Text("Mark as Internal Transfer")
             }
@@ -1736,6 +1897,19 @@ internal fun EditTransactionDialog(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+    }
+    if (showDatePicker) {
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = dateMillis)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let { dateMillis = it + 12 * 60 * 60 * 1000L }
+                    showDatePicker = false; expandedSection = ""
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } }
+        ) { DatePicker(state = pickerState) }
     }
 }
 
