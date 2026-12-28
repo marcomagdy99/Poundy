@@ -36,6 +36,14 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Wallet
+import androidx.compose.material.icons.outlined.CardMembership
+import androidx.compose.material.icons.outlined.WorkspacePremium
+import androidx.compose.material.icons.outlined.Diamond
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.CreditCard
+import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -56,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -203,7 +212,7 @@ fun AddEditAccountDialog(
                     ) {
                         item {
                             Text(
-                                "THINGS YOU OWN",
+                                tr("ACCOUNTS", "الحسابات", "KONTEN", "COMPTES"),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.8.sp,
@@ -211,14 +220,15 @@ fun AddEditAccountDialog(
                                 modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
                             )
                         }
-                        item { AccountTypeOptionCard("Property or investment", "Apartment, car, business, fund, stocks", Color(0xFF4F46E5)) { pickType(AccountType.INVESTMENT) } }
-                        item { AccountTypeOptionCard("Gold", "Bars or jewellery, valued at today's price", Color(0xFFD97706)) { pickType(AccountType.GOLD) } }
-                        item { AccountTypeOptionCard("Silver", "Bars, coins or jewellery", Color(0xFF64748B)) { pickType(AccountType.SILVER) } }
-                        item { AccountTypeOptionCard("Bank certificate", "Locked principal that pays interest on a schedule", Color(0xFF7C3AED)) { pickType(AccountType.CERTIFICATE) } }
+                        item { AccountTypeOptionCard("Debit Card", "A debit card or bank transfer account", Color(0xFF0E7490), Icons.Outlined.Wallet) { pickType(AccountType.BANK) } }
+                        item { AccountTypeOptionCard("Credit Card", "Tracks spending against a credit limit", Color(0xFF0369A1), Icons.Outlined.CreditCard) { pickType(AccountType.CREDIT_CARD) } }
+                        item { AccountTypeOptionCard("Cash", "No bank, no texts - you log it yourself", Color(0xFF059669), Icons.Outlined.Payments) { pickType(AccountType.CASH) } }
+                        item { AccountTypeOptionCard("E-wallet", "Vodafone Cash, Orange Cash, and similar", Color(0xFFDC2626), Icons.Outlined.PhoneAndroid) { pickType(AccountType.MOBILE_WALLET) } }
+                        item { AccountTypeOptionCard("Prepaid / Digital Card", "Telda, Klivvr, Nexta, Payoneer, PayPal...", Color(0xFF7C3AED), Icons.Outlined.CardMembership) { pickType(AccountType.PREPAID) } }
                         item {
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                "MONEY YOU CAN SPEND",
+                                tr("THINGS YOU OWN", "حاجات تملكها", "DINGE, DIE DU BESITZT", "CE QUE VOUS POSSÉDEZ"),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.8.sp,
@@ -226,11 +236,10 @@ fun AddEditAccountDialog(
                                 modifier = Modifier.padding(bottom = 2.dp)
                             )
                         }
-                        item { AccountTypeOptionCard("Debit Card / Bank", "A debit card or bank transfer account", Color(0xFF0E7490)) { pickType(AccountType.BANK) } }
-                        item { AccountTypeOptionCard("Credit Card", "Tracks spending against a credit limit", Color(0xFF0369A1)) { pickType(AccountType.CREDIT_CARD) } }
-                        item { AccountTypeOptionCard("Cash", "No bank, no texts - you log it yourself", Color(0xFF059669)) { pickType(AccountType.CASH) } }
-                        item { AccountTypeOptionCard("E-wallet", "Vodafone Cash, Orange Cash, and similar", Color(0xFFDC2626)) { pickType(AccountType.MOBILE_WALLET) } }
-                        item { AccountTypeOptionCard("Prepaid / Digital Card", "Telda, Klivvr, Nexta, Payoneer, PayPal...", Color(0xFF7C3AED)) { pickType(AccountType.PREPAID) } }
+                        item { AccountTypeOptionCard("Property or investment", "Apartment, car, business, fund, stocks", Color(0xFF4F46E5), Icons.Outlined.Home) { pickType(AccountType.INVESTMENT) } }
+                        item { AccountTypeOptionCard("Gold", "Bars or jewellery, valued at today's price", Color(0xFFD97706), Icons.Outlined.Diamond) { pickType(AccountType.GOLD) } }
+                        item { AccountTypeOptionCard("Silver", "Bars, coins or jewellery", Color(0xFF64748B), Icons.Outlined.Diamond) { pickType(AccountType.SILVER) } }
+                        item { AccountTypeOptionCard("Bank certificate", "Locked principal that pays interest on a schedule", Color(0xFF7C3AED), Icons.Outlined.WorkspacePremium) { pickType(AccountType.CERTIFICATE) } }
                     }
                     return@Column
                 }
@@ -757,6 +766,7 @@ private fun AccountTypeOptionCard(
     title: String,
     subtitle: String,
     tint: Color,
+    icon: ImageVector,
     onClick: () -> Unit
 ) {
     Surface(
@@ -777,7 +787,7 @@ private fun AccountTypeOptionCard(
                     .background(tint.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center
             ) {
-                Text(title.take(1).uppercase(), color = tint, fontWeight = FontWeight.Bold)
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
