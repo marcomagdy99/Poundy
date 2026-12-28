@@ -156,6 +156,7 @@ fun DashboardScreen(
     hideAmounts: Boolean = false,
     monthStartDay: Int = 1,
     monthStartSalaryMode: Boolean = false,
+    customCategories: com.masarifi.app.domain.CustomCategoriesState = com.masarifi.app.domain.CustomCategoriesState(),
     askSaveMerchantRule: Boolean = true,
     onTogglePrivacy: () -> Unit = {},
     atmToCashWallet: Boolean = false,
@@ -1006,6 +1007,7 @@ fun DashboardScreen(
     if (showTxDialog && accounts.isNotEmpty()) {
         AddTransactionDialog(
             accounts = accounts,
+            customCategories = customCategories,
             initialType = dialogInitialType,
             initialAccountId = dialogPresetAccountId ?: accounts.first().id,
             onDismiss = { showTxDialog = false },
@@ -1039,6 +1041,7 @@ fun DashboardScreen(
         EditTransactionDialog(
             tx = tx,
             accounts = accounts,
+            customCategories = customCategories,
             onDismiss = { editingTx = null },
             onSaveFull = { updated ->
                 onUpdateTransactionFull(updated)
@@ -1521,6 +1524,7 @@ fun AccountsScreen(
 @Composable
 internal fun AddTransactionDialog(
     accounts: List<AccountEntity>,
+    customCategories: com.masarifi.app.domain.CustomCategoriesState = com.masarifi.app.domain.CustomCategoriesState(),
     initialType: TransactionType,
     initialAccountId: Long,
     onDismiss: () -> Unit,
@@ -1538,7 +1542,7 @@ internal fun AddTransactionDialog(
     var dateMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     var showDatePicker by remember { mutableStateOf(false) }
     var expandedSection by remember { mutableStateOf("") }
-    val categories = if (type == TransactionType.INCOME) EgyptianPresets.incomeCategories else EgyptianPresets.expenseCategories
+    val categories = if (type == TransactionType.INCOME) com.masarifi.app.domain.mergedIncomeCategories(customCategories) else com.masarifi.app.domain.mergedExpenseCategories(customCategories)
     var category by remember(type) { mutableStateOf(categories.first()) }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) photoPath = saveTxPhotoCopy(ctx, uri) ?: ""
@@ -1672,7 +1676,7 @@ internal fun AddTransactionDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 val groups: Map<String, List<String>> = if (type == TransactionType.INCOME)
-                    mapOf("Income" to categories) else EgyptianPresets.categoryGroups
+                    mapOf("Income" to categories) else com.masarifi.app.domain.mergedCategoryGroups(customCategories)
                 groups.forEach { (group, catsInGroup) ->
                     val visible = catsInGroup.filter { catSearch.isBlank() || it.contains(catSearch, ignoreCase = true) }
                     if (visible.isNotEmpty()) {
@@ -1685,7 +1689,7 @@ internal fun AddTransactionDialog(
                                             .padding(horizontal = 14.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        CategoryIconBadge(c, sizeDp = 36)
+                                        CategoryIconBadge(c, sizeDp = 36, emoji = customCategories.emojiFor(c))
                                         Spacer(Modifier.width(12.dp))
                                         Text(c, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                                         if (c == category) Text("✓", fontSize = 20.sp, color = BrandTeal, fontWeight = FontWeight.Bold)
@@ -1747,6 +1751,7 @@ internal fun AddTransactionDialog(
 internal fun EditTransactionDialog(
     tx: TransactionEntity,
     accounts: List<AccountEntity>,
+    customCategories: com.masarifi.app.domain.CustomCategoriesState = com.masarifi.app.domain.CustomCategoriesState(),
     onDismiss: () -> Unit,
     onSaveFull: (TransactionEntity) -> Unit,
     onMarkTransfer: () -> Unit,
@@ -1767,7 +1772,7 @@ internal fun EditTransactionDialog(
     var dateMillis by remember(tx.id) { mutableStateOf(tx.timestamp) }
     var showDatePicker by remember { mutableStateOf(false) }
     var expandedSection by remember { mutableStateOf("") }
-    val categories = if (type == TransactionType.INCOME) EgyptianPresets.incomeCategories else EgyptianPresets.expenseCategories
+    val categories = if (type == TransactionType.INCOME) com.masarifi.app.domain.mergedIncomeCategories(customCategories) else com.masarifi.app.domain.mergedExpenseCategories(customCategories)
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) photoPath = saveTxPhotoCopy(ctx, uri) ?: photoPath
     }
@@ -1928,7 +1933,7 @@ internal fun EditTransactionDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 val groups: Map<String, List<String>> = if (type == TransactionType.INCOME)
-                    mapOf("Income" to categories) else EgyptianPresets.categoryGroups
+                    mapOf("Income" to categories) else com.masarifi.app.domain.mergedCategoryGroups(customCategories)
                 groups.forEach { (group, catsInGroup) ->
                     val visible = catsInGroup.filter { catSearch.isBlank() || it.contains(catSearch, ignoreCase = true) }
                     if (visible.isNotEmpty()) {
@@ -1941,7 +1946,7 @@ internal fun EditTransactionDialog(
                                             .padding(horizontal = 14.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        CategoryIconBadge(c, sizeDp = 36)
+                                        CategoryIconBadge(c, sizeDp = 36, emoji = customCategories.emojiFor(c))
                                         Spacer(Modifier.width(12.dp))
                                         Text(c, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                                         if (c == category) Text("✓", fontSize = 20.sp, color = BrandTeal, fontWeight = FontWeight.Bold)

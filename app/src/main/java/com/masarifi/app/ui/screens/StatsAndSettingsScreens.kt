@@ -555,6 +555,7 @@ fun SettingsScreen(
     onOpenBudgetsDebts: () -> Unit = {},
     onOpenHousehold: () -> Unit = {},
     onOpenWrapped: () -> Unit = {},
+    onOpenCategories: () -> Unit = {},
     onOpenGoalsTabs: () -> Unit = {},
     onExportCsv: () -> Unit = {},
     onExportHtml: () -> Unit = {},
@@ -838,6 +839,9 @@ fun SettingsScreen(
                     OutlinedButton(onClick = onOpenMerchantRules, modifier = Modifier.fillMaxWidth()) { Text("Merchant Rules") }
                     OutlinedButton(onClick = onOpenBudgetsDebts, modifier = Modifier.fillMaxWidth()) { Text("Category Budgets & People/Debts") }
                     OutlinedButton(onClick = onOpenHousehold, modifier = Modifier.fillMaxWidth()) { Text("Household (Local Sync File)") }
+                    OutlinedButton(onClick = onOpenCategories, modifier = Modifier.fillMaxWidth()) {
+                        Text(tr("Categories", "التصنيفات", "Kategorien", "Catégories"))
+                    }
                     OutlinedButton(onClick = onOpenWrapped, modifier = Modifier.fillMaxWidth()) {
                         Text(tr("Your ${java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)} Wrapped", "ملخص سنتك", "Dein Wrapped", "Votre bilan de l'année"))
                     }

@@ -17,7 +17,14 @@ import com.masarifi.app.data.model.ParserRuleEntity
 import com.masarifi.app.data.model.ThemeMode
 import com.masarifi.app.data.model.TransactionEntity
 import com.masarifi.app.data.model.TransactionType
+import com.masarifi.app.domain.CustomCategoriesState
+import com.masarifi.app.domain.CustomCategory
+import com.masarifi.app.domain.addCustomCategory
+import com.masarifi.app.domain.addCustomGroup
 import com.masarifi.app.domain.addIgnoredCard
+import com.masarifi.app.domain.decodeCustomCategories
+import com.masarifi.app.domain.encodeCustomCategories
+import com.masarifi.app.domain.removeCustomCategory
 import com.masarifi.app.domain.moveAccountInOrder
 import com.masarifi.app.domain.removeIgnoredCard
 import com.masarifi.app.domain.sortAccountsByOrder
@@ -27,6 +34,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -77,6 +85,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val appLanguage = prefs.appLanguage.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "en")
     val ignoredCardsCsv = prefs.ignoredCardsCsv.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
     val monthStartSalaryMode = prefs.monthStartSalaryMode.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val customCategories = prefs.customCategoriesJson.map { decodeCustomCategories(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CustomCategoriesState())
 
     private val _testResult = MutableStateFlow<ParseOutcome?>(null)
     val testResult: StateFlow<ParseOutcome?> = _testResult.asStateFlow()
@@ -331,6 +341,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun removeIgnoredCardLast4(last4: String) = viewModelScope.launch {
         prefs.setIgnoredCardsCsv(removeIgnoredCard(ignoredCardsCsv.value, last4))
+    }
+
+    fun addCustomCategory(category: CustomCategory) = viewModelScope.launch {
+        prefs.setCustomCategoriesJson(encodeCustomCategories(addCustomCategory(customCategories.value, category)))
+    }
+    fun addCustomGroup(group: String) = viewModelScope.launch {
+        prefs.setCustomCategoriesJson(encodeCustomCategories(addCustomGroup(customCategories.value, group)))
+    }
+    fun deleteCustomCategory(name: String) = viewModelScope.launch {
+        repo.moveCategoryTransactionsToOther(name)
+        prefs.setCustomCategoriesJson(encodeCustomCategories(removeCustomCategory(customCategories.value, name)))
     }
 
     fun moveAccount(accountId: Long, direction: Int) = viewModelScope.launch {

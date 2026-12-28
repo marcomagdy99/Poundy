@@ -78,6 +78,7 @@ import com.masarifi.app.ui.screens.OnboardingScreen
 import com.masarifi.app.ui.screens.RulesAndTestScreen
 import com.masarifi.app.ui.screens.SettingsScreen
 import com.masarifi.app.ui.screens.StatsScreen
+import com.masarifi.app.ui.screens.CategoriesScreen
 import com.masarifi.app.ui.screens.WrappedScreen
 
 class MainActivity : FragmentActivity() {
@@ -279,7 +280,7 @@ private fun LockScreen(
 }
 
 private enum class AppRoute {
-    WALLET, BILLS, STATS, NOTES, ACCOUNTS, ACCOUNT_DETAIL, SETTINGS, RULES, AUTO_TRACKING, IGNORED, MERCHANT_RULES, BUDGETS_DEBTS, HOUSEHOLD, MISSED_MESSAGES, GOALS_TABS, WRAPPED
+    WALLET, BILLS, STATS, NOTES, ACCOUNTS, ACCOUNT_DETAIL, SETTINGS, RULES, AUTO_TRACKING, IGNORED, MERCHANT_RULES, BUDGETS_DEBTS, HOUSEHOLD, MISSED_MESSAGES, GOALS_TABS, WRAPPED, CATEGORIES
 }
 
 @Composable
@@ -296,6 +297,7 @@ private fun MasarifiShell(
     val merchantRules by vm.merchantRules.collectAsStateWithLifecycle()
     val ignored by vm.ignoredEntries.collectAsStateWithLifecycle()
     val ignoredCardsCsv by vm.ignoredCardsCsv.collectAsStateWithLifecycle()
+    val customCategories by vm.customCategories.collectAsStateWithLifecycle()
     val ignoredMessages by vm.ignoredMessages.collectAsStateWithLifecycle()
     val lastSmsIngestAt by vm.lastSmsIngestAt.collectAsStateWithLifecycle()
     val lastNotifIngestAt by vm.lastNotifIngestAt.collectAsStateWithLifecycle()
@@ -345,7 +347,8 @@ private fun MasarifiShell(
             AppRoute.HOUSEHOLD,
             AppRoute.MISSED_MESSAGES,
             AppRoute.GOALS_TABS,
-            AppRoute.WRAPPED -> AppRoute.SETTINGS
+            AppRoute.WRAPPED,
+            AppRoute.CATEGORIES -> AppRoute.SETTINGS
             else -> AppRoute.WALLET
         }
     }
@@ -380,6 +383,7 @@ private fun MasarifiShell(
                     hideAmounts = privacyMode,
                     monthStartDay = monthStartDay,
                     monthStartSalaryMode = monthStartSalaryMode,
+                    customCategories = customCategories,
                     askSaveMerchantRule = askMerchant,
                     onTogglePrivacy = { vm.setPrivacyMode(!privacyMode) },
                     atmToCashWallet = atmToCash,
@@ -441,6 +445,7 @@ private fun MasarifiShell(
                             accounts = accounts,
                             transactions = transactions,
                             hideAmounts = privacyMode,
+                            customCategories = customCategories,
                             atmToCashWallet = atmToCash,
                             onAtmToCashChange = vm::setAtmToCashWallet,
                             autoInstapayFee = autoInstapayFee,
@@ -495,6 +500,7 @@ private fun MasarifiShell(
                     onOpenHousehold = { vm.clearStatus(); route = AppRoute.HOUSEHOLD },
                     onOpenGoalsTabs = { route = AppRoute.GOALS_TABS },
                     onOpenWrapped = { route = AppRoute.WRAPPED },
+                    onOpenCategories = { route = AppRoute.CATEGORIES },
                     onExportCsv = { vm.exportCsv(context) },
                     onExportHtml = { vm.exportHtml(context) },
                     onExportPdf = { vm.exportPdf(context) },
@@ -529,6 +535,14 @@ private fun MasarifiShell(
                     onAllowedAppsChange = vm::setAllowedNotifApps,
                     onChipsChange = vm::setFilterChips,
                     onImportPastSms = vm::importPastSms,
+                    onBack = { route = AppRoute.SETTINGS }
+                )
+                AppRoute.CATEGORIES -> CategoriesScreen(
+                    transactions = transactions,
+                    customCategories = customCategories,
+                    onAddCategory = vm::addCustomCategory,
+                    onAddGroup = vm::addCustomGroup,
+                    onDeleteCategory = vm::deleteCustomCategory,
                     onBack = { route = AppRoute.SETTINGS }
                 )
                 AppRoute.WRAPPED -> WrappedScreen(transactions = transactions, hideAmounts = privacyMode, onBack = { route = AppRoute.SETTINGS })

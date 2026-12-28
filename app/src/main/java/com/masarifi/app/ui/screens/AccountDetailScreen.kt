@@ -61,6 +61,7 @@ fun AccountDetailScreen(
     accounts: List<AccountEntity>,
     transactions: List<TransactionEntity>,
     hideAmounts: Boolean = false,
+    customCategories: com.masarifi.app.domain.CustomCategoriesState = com.masarifi.app.domain.CustomCategoriesState(),
     atmToCashWallet: Boolean = false,
     onAtmToCashChange: (Boolean) -> Unit = {},
     autoInstapayFee: Boolean = false,
@@ -295,6 +296,7 @@ fun AccountDetailScreen(
     if (showAddTx && accounts.isNotEmpty()) {
         AddTransactionDialog(
             accounts = accounts,
+            customCategories = customCategories,
             initialType = TransactionType.EXPENSE,
             initialAccountId = account.id,
             onDismiss = { showAddTx = false },
@@ -309,6 +311,7 @@ fun AccountDetailScreen(
         EditTransactionDialog(
             tx = tx,
             accounts = accounts,
+            customCategories = customCategories,
             onDismiss = { editingTx = null },
             onSaveFull = { updated ->
                 onUpdateTransactionFull(updated)

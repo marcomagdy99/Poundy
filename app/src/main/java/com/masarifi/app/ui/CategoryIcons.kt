@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.VolunteerActivism
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.outlined.Work
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /** Icon + tint per category, so a transaction is recognizable at a glance. */
 fun categoryIcon(category: String): Pair<ImageVector, Color> = when (category) {
@@ -69,7 +71,7 @@ fun categoryIcon(category: String): Pair<ImageVector, Color> = when (category) {
 }
 
 @Composable
-fun CategoryIconBadge(category: String, sizeDp: Int = 40) {
+fun CategoryIconBadge(category: String, sizeDp: Int = 40, emoji: String = "") {
     val (icon, tint) = categoryIcon(category)
     Box(
         modifier = Modifier
@@ -78,6 +80,10 @@ fun CategoryIconBadge(category: String, sizeDp: Int = 40) {
             .background(tint.copy(alpha = 0.14f)),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = category, tint = tint, modifier = Modifier.size((sizeDp * 0.55f).dp))
+        if (emoji.isNotBlank()) {
+            Text(emoji, fontSize = (sizeDp * 0.5f).sp)
+        } else {
+            Icon(icon, contentDescription = category, tint = tint, modifier = Modifier.size((sizeDp * 0.55f).dp))
+        }
     }
 }

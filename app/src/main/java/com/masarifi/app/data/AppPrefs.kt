@@ -46,6 +46,7 @@ class AppPrefs(private val context: Context) {
     private val accountOrderKey = stringPreferencesKey("account_order_csv")
     private val ignoredCardsKey = stringPreferencesKey("ignored_cards_csv")
     private val monthStartSalaryKey = booleanPreferencesKey("month_start_salary_mode")
+    private val customCategoriesKey = stringPreferencesKey("custom_categories_json")
 
     val themeMode: Flow<ThemeMode> = context.dataStore.data.map { prefs ->
         runCatching { ThemeMode.valueOf(prefs[themeKey] ?: ThemeMode.SYSTEM.name) }
@@ -83,6 +84,7 @@ class AppPrefs(private val context: Context) {
     val accountOrderCsv: Flow<String> = context.dataStore.data.map { it[accountOrderKey] ?: "" }
     val ignoredCardsCsv: Flow<String> = context.dataStore.data.map { it[ignoredCardsKey] ?: "" }
     val monthStartSalaryMode: Flow<Boolean> = context.dataStore.data.map { it[monthStartSalaryKey] ?: false }
+    val customCategoriesJson: Flow<String> = context.dataStore.data.map { it[customCategoriesKey] ?: "" }
 
     suspend fun setThemeMode(mode: ThemeMode) { context.dataStore.edit { it[themeKey] = mode.name } }
     suspend fun setBiometricEnabled(v: Boolean) { context.dataStore.edit { it[biometricKey] = v } }
@@ -115,6 +117,7 @@ class AppPrefs(private val context: Context) {
     suspend fun setAccountOrderCsv(csv: String) { context.dataStore.edit { it[accountOrderKey] = csv } }
     suspend fun setIgnoredCardsCsv(csv: String) { context.dataStore.edit { it[ignoredCardsKey] = csv } }
     suspend fun setMonthStartSalaryMode(v: Boolean) { context.dataStore.edit { it[monthStartSalaryKey] = v } }
+    suspend fun setCustomCategoriesJson(json: String) { context.dataStore.edit { it[customCategoriesKey] = json } }
 
     /** All user settings a backup carries, read in one DataStore snapshot. */
     suspend fun backupSnapshot(): BackupPrefs {
@@ -150,7 +153,8 @@ class AppPrefs(private val context: Context) {
             storeTabsJson = prefs[storeTabsJsonKey] ?: "",
             accountOrderCsv = prefs[accountOrderKey] ?: "",
             ignoredCardsCsv = prefs[ignoredCardsKey] ?: "",
-            monthStartSalaryMode = prefs[monthStartSalaryKey] ?: false
+            monthStartSalaryMode = prefs[monthStartSalaryKey] ?: false,
+            customCategoriesJson = prefs[customCategoriesKey] ?: ""
         )
     }
 
@@ -193,6 +197,7 @@ class AppPrefs(private val context: Context) {
             backup.accountOrderCsv?.let { prefs[accountOrderKey] = it }
             backup.ignoredCardsCsv?.let { prefs[ignoredCardsKey] = it }
             backup.monthStartSalaryMode?.let { prefs[monthStartSalaryKey] = it }
+            backup.customCategoriesJson?.let { prefs[customCategoriesKey] = it }
         }
     }
 }

@@ -175,6 +175,9 @@ class MasarifiRepository(
         MasarifiWidgetUpdater.refresh(context)
     }
 
+    suspend fun moveCategoryTransactionsToOther(category: String) =
+        db.transactionDao().renameCategory(category, "Other")
+
     suspend fun updateTransactionCategory(id: Long, category: String) {
         db.transactionDao().updateCategory(id, category)
     }
