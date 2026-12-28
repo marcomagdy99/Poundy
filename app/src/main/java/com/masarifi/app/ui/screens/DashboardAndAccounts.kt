@@ -154,6 +154,8 @@ fun DashboardScreen(
     openQuickAddInitially: Boolean = false,
     onQuickAddConsumed: () -> Unit = {},
     hideAmounts: Boolean = false,
+    monthStartDay: Int = 1,
+    monthStartSalaryMode: Boolean = false,
     askSaveMerchantRule: Boolean = true,
     onTogglePrivacy: () -> Unit = {},
     atmToCashWallet: Boolean = false,
@@ -260,13 +262,8 @@ fun DashboardScreen(
             "earlier" to shown.filter { it.timestamp < lastWeekStart }
         ).filter { it.second.isNotEmpty() }
     }
-    val monthTotals = remember(filteredTransactions) {
-        val cal = Calendar.getInstance().apply {
-            set(Calendar.DAY_OF_MONTH, 1)
-            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-        }
-        val start = cal.timeInMillis
+    val monthTotals = remember(filteredTransactions, transactions, monthStartDay, monthStartSalaryMode) {
+        val start = com.masarifi.app.domain.cycleStartMillis(transactions, monthStartSalaryMode, monthStartDay)
         val inMonth = filteredTransactions.filter { it.timestamp >= start }
         Triple(
             start,

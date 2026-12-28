@@ -54,7 +54,8 @@ data class BackupPrefs(
     val goalsJson: String? = null,
     val storeTabsJson: String? = null,
     val accountOrderCsv: String? = null,
-    val ignoredCardsCsv: String? = null
+    val ignoredCardsCsv: String? = null,
+    val monthStartSalaryMode: Boolean? = null
 )
 
 /**
@@ -417,6 +418,7 @@ object BackupCodec {
         putNullable("storeTabsJson", p.storeTabsJson)
         putNullable("accountOrderCsv", p.accountOrderCsv)
         putNullable("ignoredCardsCsv", p.ignoredCardsCsv)
+        putNullable("monthStartSalaryMode", p.monthStartSalaryMode)
     }
 
     private fun decodePrefs(root: JSONObject): BackupPrefs {
@@ -454,7 +456,8 @@ object BackupCodec {
             goalsJson = str("goalsJson"),
             storeTabsJson = str("storeTabsJson"),
             accountOrderCsv = str("accountOrderCsv"),
-            ignoredCardsCsv = str("ignoredCardsCsv")
+            ignoredCardsCsv = str("ignoredCardsCsv"),
+            monthStartSalaryMode = bool("monthStartSalaryMode")
         )
     }
 

@@ -76,6 +76,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val autoInstapayFee = prefs.autoInstapayFee.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     val appLanguage = prefs.appLanguage.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "en")
     val ignoredCardsCsv = prefs.ignoredCardsCsv.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+    val monthStartSalaryMode = prefs.monthStartSalaryMode.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     private val _testResult = MutableStateFlow<ParseOutcome?>(null)
     val testResult: StateFlow<ParseOutcome?> = _testResult.asStateFlow()
@@ -295,6 +296,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setAtmToCashWallet(v: Boolean) = viewModelScope.launch { prefs.setAtmToCashWallet(v) }
     fun setPrivacyMode(v: Boolean) = viewModelScope.launch { prefs.setPrivacyMode(v) }
     fun setFlipToHide(v: Boolean) = viewModelScope.launch { prefs.setFlipToHide(v) }
+    fun setMonthStartSalaryMode(v: Boolean) = viewModelScope.launch { prefs.setMonthStartSalaryMode(v) }
     fun setMonthStartDay(v: Int) = viewModelScope.launch { prefs.setMonthStartDay(v) }
     fun setAskSaveMerchantRule(v: Boolean) = viewModelScope.launch { prefs.setAskSaveMerchantRule(v) }
     fun setDailyReminders(v: Boolean) = viewModelScope.launch { prefs.setDailyReminders(v) }

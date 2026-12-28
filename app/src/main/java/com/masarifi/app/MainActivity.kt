@@ -315,6 +315,7 @@ private fun MasarifiShell(
     val privacyMode by vm.privacyMode.collectAsStateWithLifecycle()
     val flipToHide by vm.flipToHide.collectAsStateWithLifecycle()
     val monthStartDay by vm.monthStartDay.collectAsStateWithLifecycle()
+    val monthStartSalaryMode by vm.monthStartSalaryMode.collectAsStateWithLifecycle()
     val askMerchant by vm.askSaveMerchantRule.collectAsStateWithLifecycle()
     val dailyReminders by vm.dailyReminders.collectAsStateWithLifecycle()
     val ccReminders by vm.ccDueReminders.collectAsStateWithLifecycle()
@@ -377,6 +378,8 @@ private fun MasarifiShell(
                     openQuickAddInitially = startWithQuickAdd,
                     onQuickAddConsumed = onQuickAddConsumed,
                     hideAmounts = privacyMode,
+                    monthStartDay = monthStartDay,
+                    monthStartSalaryMode = monthStartSalaryMode,
                     askSaveMerchantRule = askMerchant,
                     onTogglePrivacy = { vm.setPrivacyMode(!privacyMode) },
                     atmToCashWallet = atmToCash,
@@ -409,7 +412,7 @@ private fun MasarifiShell(
                     onSave = vm::saveCommitment,
                     onDelete = vm::deleteCommitment
                 )
-                AppRoute.STATS -> StatsScreen(transactions = transactions, monthStartDay = monthStartDay, hideAmounts = privacyMode)
+                AppRoute.STATS -> StatsScreen(transactions = transactions, monthStartDay = monthStartDay, hideAmounts = privacyMode, monthStartSalaryMode = monthStartSalaryMode)
                 AppRoute.NOTES -> NotesScreen(notesJson = notesJson, onSaveNotesJson = vm::setNotesJson)
                 AppRoute.ACCOUNTS -> AccountsScreen(
                     accounts = accounts,
@@ -468,6 +471,7 @@ private fun MasarifiShell(
                     ccDueReminders = ccReminders,
                     roastEnabled = roastEnabled,
                     monthStartDay = monthStartDay,
+                    monthStartSalaryMode = monthStartSalaryMode,
                     onUserNameChange = vm::setUserName,
                     onUserEmailChange = vm::setUserEmail,
                     onThemeChange = vm::setThemeMode,
@@ -482,6 +486,7 @@ private fun MasarifiShell(
                     onCcRemindersChange = vm::setCcDueReminders,
                     onRoastChange = vm::setRoastEnabled,
                     onMonthStartDayChange = vm::setMonthStartDay,
+                    onMonthStartSalaryModeChange = vm::setMonthStartSalaryMode,
                     onOpenRules = { route = AppRoute.RULES },
                     onOpenAutoTracking = { vm.clearStatus(); route = AppRoute.AUTO_TRACKING },
                     onOpenIgnored = { route = AppRoute.IGNORED },
@@ -531,7 +536,7 @@ private fun MasarifiShell(
                 AppRoute.MERCHANT_RULES -> MerchantRulesScreen(rules = merchantRules, onAdd = vm::saveMerchantRule, onDelete = vm::deleteMerchantRule, onBack = { route = AppRoute.SETTINGS })
                 AppRoute.BUDGETS_DEBTS -> BudgetsAndDebtsScreen(
                     budgets = budgets, debts = debts, transactions = transactions,
-                    monthStartDay = monthStartDay, hideAmounts = privacyMode,
+                    monthStartDay = monthStartDay, hideAmounts = privacyMode, monthStartSalaryMode = monthStartSalaryMode,
                     onSaveBudget = vm::saveBudget, onDeleteBudget = vm::deleteBudget,
                     onSaveDebt = vm::saveDebt, onDeleteDebt = vm::deleteDebt,
                     onBack = { route = AppRoute.SETTINGS }

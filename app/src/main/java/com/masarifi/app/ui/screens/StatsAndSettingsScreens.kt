@@ -100,8 +100,10 @@ private val chartColors = listOf(
 )
 
 @Composable
-fun StatsScreen(transactions: List<TransactionEntity>, monthStartDay: Int = 1, hideAmounts: Boolean = false) {
-    val monthStart = remember(monthStartDay) { startOfCycleMillis(monthStartDay) }
+fun StatsScreen(transactions: List<TransactionEntity>, monthStartDay: Int = 1, hideAmounts: Boolean = false, monthStartSalaryMode: Boolean = false) {
+    val monthStart = remember(transactions, monthStartDay, monthStartSalaryMode) {
+        com.masarifi.app.domain.cycleStartMillis(transactions, monthStartSalaryMode, monthStartDay)
+    }
     val monthly = remember(transactions, monthStart) {
         transactions.filter { it.timestamp >= monthStart && it.type != TransactionType.TRANSFER }
     }
@@ -530,6 +532,7 @@ fun SettingsScreen(
     ccDueReminders: Boolean = true,
     roastEnabled: Boolean = false,
     monthStartDay: Int = 1,
+    monthStartSalaryMode: Boolean = false,
     onUserNameChange: (String) -> Unit = {},
     onUserEmailChange: (String) -> Unit = {},
     onThemeChange: (ThemeMode) -> Unit,
@@ -544,6 +547,7 @@ fun SettingsScreen(
     onCcRemindersChange: (Boolean) -> Unit = {},
     onRoastChange: (Boolean) -> Unit = {},
     onMonthStartDayChange: (Int) -> Unit = {},
+    onMonthStartSalaryModeChange: (Boolean) -> Unit = {},
     onOpenRules: () -> Unit,
     onOpenAutoTracking: () -> Unit = {},
     onOpenIgnored: () -> Unit = {},
@@ -844,6 +848,28 @@ fun SettingsScreen(
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Preferences & Alerts", fontWeight = FontWeight.Bold)
+                    Text(tr("Month starts", "الشهر يبدأ", "Monat beginnt", "Le mois commence"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = !monthStartSalaryMode,
+                            onClick = { onMonthStartSalaryModeChange(false) },
+                            label = { Text(tr("Fixed day", "يوم ثابت", "Fester Tag", "Jour fixe")) }
+                        )
+                        FilterChip(
+                            selected = monthStartSalaryMode,
+                            onClick = { onMonthStartSalaryModeChange(true) },
+                            label = { Text(tr("When my salary arrives", "لما المرتب ينزل", "Wenn Gehalt kommt", "Quand le salaire arrive")) }
+                        )
+                    }
+                    if (monthStartSalaryMode) {
+                        Text(
+                            tr("Cycle starts on your last Salary income day. No salary in 45 days falls back to the fixed day below.",
+                                "الدورة تبدأ يوم آخر مرتب. لو مفيش مرتب في 45 يوم نرجع لليوم الثابت تحت.",
+                                "Zyklus beginnt am letzten Gehaltstag, sonst fester Tag.",
+                                "Le cycle commence le jour du dernier salaire, sinon jour fixe."),
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     Text("Month starts on day $monthStartDay", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(1, 20, 25, 28).forEach { d ->

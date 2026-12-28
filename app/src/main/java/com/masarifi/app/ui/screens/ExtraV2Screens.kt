@@ -498,13 +498,16 @@ fun BudgetsAndDebtsScreen(
     transactions: List<TransactionEntity>,
     monthStartDay: Int,
     hideAmounts: Boolean,
+    monthStartSalaryMode: Boolean = false,
     onSaveBudget: (String, Long) -> Unit,
     onDeleteBudget: (CategoryBudgetEntity) -> Unit,
     onSaveDebt: (DebtEntity) -> Unit,
     onDeleteDebt: (DebtEntity) -> Unit,
     onBack: () -> Unit
 ) {
-    val cycleStart = remember(monthStartDay) { startOfCycleMillis(monthStartDay) }
+    val cycleStart = remember(transactions, monthStartDay, monthStartSalaryMode) {
+        com.masarifi.app.domain.cycleStartMillis(transactions, monthStartSalaryMode, monthStartDay)
+    }
     var budgetCat by remember { mutableStateOf("Food") }
     var budgetLimit by remember { mutableStateOf("") }
     var person by remember { mutableStateOf("") }
