@@ -1,6 +1,11 @@
 package com.masarifi.app.ui.screens
 
+import android.Manifest
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,7 +28,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -39,6 +47,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +59,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.masarifi.app.domain.parseIgnoredCardsCsv
 import com.masarifi.app.domain.parseMoneyToPiasters
 import com.masarifi.app.data.model.CategoryBudgetEntity
@@ -180,32 +194,7 @@ fun AutoTrackingScreen(
                 }
             }
         }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Keep Tracking Alive (Samsung)", fontWeight = FontWeight.Bold)
-                    Text("1. Set Battery to Unrestricted\n2. Turn off Pause app activity if unused\n3. Add app to Never sleeping apps", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = {
-                                runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Battery Settings", fontSize = 12.sp)
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Notif Access", fontSize = 12.sp)
-                        }
-                    }
-                }
-            }
-        }
+        item { TrackingHealthCard() }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -247,6 +236,127 @@ fun AutoTrackingScreen(
                             }
                         }) { Text("Add") }
                     }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun TrackingHealthCard() {
+    val context = LocalContext.current
+    var refreshKey by remember { mutableStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) refreshKey++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val smsGranted = remember(refreshKey) {
+        ContextCompat.checkSelfPermission(context, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
+    }
+    val notifGranted = remember(refreshKey) {
+        NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+    }
+    val batteryExempt = remember(refreshKey) {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        pm.isIgnoringBatteryOptimizations(context.packageName)
+    }
+    fun openAppSettings() {
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+    }
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                tr("Automatic tracking health", "حالة التتبع التلقائي", "Status der automatischen Erfassung", "État du suivi automatique"),
+                fontWeight = FontWeight.Bold
+            )
+            HealthRow(
+                ok = smsGranted,
+                title = tr("SMS permission", "صلاحية الرسائل", "SMS-Berechtigung", "Autorisation SMS"),
+                subtitle = if (smsGranted) tr("Granted", "مفعلة", "Erteilt", "Accordée")
+                    else tr("Not granted. Bank SMS will not be captured.", "مش مفعلة. رسائل البنك مش هتتلقط.", "Nicht erteilt.", "Non accordée."),
+                actionLabel = if (smsGranted) null else tr("Open app settings", "افتح إعدادات التطبيق", "App-Einstellungen", "Réglages de l'app"),
+                onAction = { openAppSettings() }
+            )
+            HealthRow(
+                ok = notifGranted,
+                title = tr("Notification access", "صلاحية قراءة الإشعارات", "Benachrichtigungszugriff", "Accès aux notifications"),
+                subtitle = if (notifGranted) tr("Enabled", "مفعلة", "Aktiviert", "Activé")
+                    else tr("Not enabled. Bank app notifications will not be captured.", "مش مفعلة. إشعارات تطبيقات البنك مش هتتلقط.", "Nicht aktiviert.", "Non activé."),
+                actionLabel = if (notifGranted) null else tr("Open notification access", "افتح صلاحية الإشعارات", "Zugriff öffnen", "Ouvrir l'accès"),
+                onAction = {
+                    runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+                }
+            )
+            HealthRow(
+                ok = batteryExempt,
+                title = tr("Battery optimization", "تحسين البطارية", "Akkuoptimierung", "Optimisation de la batterie"),
+                subtitle = if (batteryExempt) tr("Exempt. Tracking keeps running in the background.", "مستثنى. التتبع هيكمل في الخلفية.", "Ausgenommen.", "Exempté.")
+                    else tr("Not exempt. Android may delay or stop tracking.", "مش مستثنى. أندرويد ممكن يأخر أو يوقف التتبع.", "Nicht ausgenommen.", "Non exempté."),
+                actionLabel = if (batteryExempt) null else tr("Request exemption", "اطلب الاستثناء", "Ausnahme anfordern", "Demander l'exemption"),
+                onAction = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(
+                                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                Uri.parse("package:${context.packageName}")
+                            )
+                        )
+                    }.onFailure {
+                        runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                    }
+                }
+            )
+            HealthRow(
+                ok = null,
+                title = tr("Samsung: Never sleeping apps", "سامسونج: التطبيقات التي لا تنام أبدًا", "Samsung: Nie schlafende Apps", "Samsung : applications jamais en veille"),
+                subtitle = tr("Settings > Battery > Background usage limits > Never sleeping apps > add Poundy.",
+                    "الإعدادات > البطارية > حدود الاستخدام في الخلفية > التطبيقات التي لا تنام أبدًا > ضيف Poundy.",
+                    "Einstellungen > Akku > Hintergrundnutzung > Nie schlafende Apps > Poundy hinzufügen.",
+                    "Réglages > Batterie > Limites en arrière-plan > Jamais en veille > ajouter Poundy."),
+                actionLabel = tr("Open app settings", "افتح إعدادات التطبيق", "App-Einstellungen", "Réglages de l'app"),
+                onAction = { openAppSettings() }
+            )
+            HealthRow(
+                ok = null,
+                title = tr("Samsung: Pause app activity if unused", "سامسونج: إيقاف نشاط التطبيق إذا لم يُستخدم", "Samsung: App-Aktivität pausieren", "Samsung : suspendre si inutilisée"),
+                subtitle = tr("Turn this off in App info so permissions are never auto-removed.",
+                    "اقفلها من معلومات التطبيق عشان الصلاحيات ما تتشالش لوحدها.",
+                    "In App-Info deaktivieren, damit Berechtigungen bleiben.",
+                    "Désactivez-la dans les infos de l'app pour garder les autorisations."),
+                actionLabel = tr("Open app settings", "افتح إعدادات التطبيق", "App-Einstellungen", "Réglages de l'app"),
+                onAction = { openAppSettings() }
+            )
+        }
+    }
+}
+
+@Composable
+private fun HealthRow(ok: Boolean?, title: String, subtitle: String, actionLabel: String?, onAction: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            imageVector = if (ok == true) Icons.Outlined.CheckCircle else Icons.Outlined.WarningAmber,
+            contentDescription = null,
+            tint = if (ok == true) androidx.compose.ui.graphics.Color(0xFF059669)
+                else androidx.compose.ui.graphics.Color(0xFFD97706)
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (actionLabel != null) {
+                OutlinedButton(onClick = onAction, modifier = Modifier.padding(top = 6.dp)) {
+                    Text(actionLabel, fontSize = 12.sp)
                 }
             }
         }
