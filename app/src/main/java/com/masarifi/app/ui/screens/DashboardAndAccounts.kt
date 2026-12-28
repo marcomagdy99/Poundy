@@ -1447,6 +1447,31 @@ private fun AddTransactionDialog(
         }
     }
 
+
+    @Composable
+    fun accountList(list: List<AccountEntity>, selectedId: Long?, onPick: (Long) -> Unit) {
+        Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column {
+                list.forEachIndexed { index, acc ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable { onPick(acc.id) }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Outlined.Wallet, contentDescription = null, tint = BrandTeal, modifier = Modifier.size(28.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(if (acc.last4.isNotBlank()) "${acc.name} •••• ${acc.last4}" else acc.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text(acc.type.name.lowercase().replace('_', ' '), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (acc.id == selectedId) Text("✓", fontSize = 20.sp, color = BrandTeal, fontWeight = FontWeight.Bold)
+                    }
+                    if (index < list.lastIndex) Box(Modifier.fillMaxWidth().padding(start = 54.dp).height(1.dp).background(MaterialTheme.colorScheme.surfaceVariant))
+                }
+            }
+        }
+    }
+
     FullScreenFormDialog(
         title = "New Transaction",
         confirmLabel = "Save Transaction",
@@ -1505,23 +1530,13 @@ private fun AddTransactionDialog(
                 Icon(Icons.Outlined.ArrowUpward, contentDescription = null, tint = BrandTeal)
             }
             if (expandedSection == "from") {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(accounts) { acc ->
-                        FilterChip(selected = accountId == acc.id, onClick = { accountId = acc.id; expandedSection = "" },
-                            label = { Text(if (acc.last4.isNotBlank()) "${acc.name} ••••${acc.last4}" else acc.name) })
-                    }
-                }
+                accountList(accounts, accountId) { accountId = it; expandedSection = "" }
             }
             selectorRow("TO ACCOUNT", selectedToAccount?.let { if (it.last4.isNotBlank()) "${it.name} ••••${it.last4}" else it.name } ?: "Select destination account", "to") {
                 Icon(Icons.Outlined.ArrowDownward, contentDescription = null, tint = BrandTeal)
             }
             if (expandedSection == "to") {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(accounts.filter { it.id != accountId }) { acc ->
-                        FilterChip(selected = toAccountId == acc.id, onClick = { toAccountId = acc.id; expandedSection = "" },
-                            label = { Text(if (acc.last4.isNotBlank()) "${acc.name} ••••${acc.last4}" else acc.name) })
-                    }
-                }
+                accountList(accounts.filter { it.id != accountId }, toAccountId) { toAccountId = it; expandedSection = "" }
             }
         } else {
             selectorRow("CATEGORY", category, "category") { CategoryIconBadge(category, sizeDp = 36) }
@@ -1538,12 +1553,7 @@ private fun AddTransactionDialog(
                 Icon(Icons.Outlined.Wallet, contentDescription = null, tint = BrandTeal)
             }
             if (expandedSection == "account") {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(accounts) { acc ->
-                        FilterChip(selected = accountId == acc.id, onClick = { accountId = acc.id; expandedSection = "" },
-                            label = { Text(if (acc.last4.isNotBlank()) "${acc.name} ••••${acc.last4}" else acc.name) })
-                    }
-                }
+                accountList(accounts, accountId) { accountId = it; expandedSection = "" }
             }
             OutlinedTextField(
                 value = merchant, onValueChange = { merchant = it },
