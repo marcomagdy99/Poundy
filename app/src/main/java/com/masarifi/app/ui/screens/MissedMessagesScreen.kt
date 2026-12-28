@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.masarifi.app.domain.parseMoneyToPiasters
+import com.masarifi.app.parser.guessConvertFields
 import com.masarifi.app.data.model.AccountEntity
 import com.masarifi.app.data.model.EgyptianPresets
 import com.masarifi.app.data.model.IgnoredMessageEntity
@@ -179,16 +180,14 @@ fun MissedMessagesScreen(
     }
 
     converting?.let { msg ->
-        val guessedAmount = remember(msg.id) {
-            Regex("""([\d,]+(?:\.\d{1,2})?)""").find(msg.rawText)?.groupValues?.getOrNull(1)?.replace(",", "") ?: ""
-        }
-        var amountText by remember(msg.id) { mutableStateOf(guessedAmount) }
-        var merchant by remember(msg.id) { mutableStateOf(msg.sender.ifBlank { "Transaction" }) }
+        val guess = remember(msg.id) { guessConvertFields(msg.rawText, msg.sender, accounts) }
+        var amountText by remember(msg.id) { mutableStateOf(guess.amountText) }
+        var merchant by remember(msg.id) { mutableStateOf(guess.merchant ?: msg.sender.ifBlank { "Transaction" }) }
         var note by remember(msg.id) { mutableStateOf(msg.rawText.take(120)) }
         var type by remember(msg.id) { mutableStateOf(TransactionType.EXPENSE) }
-        var accountId by remember(msg.id) { mutableStateOf(accounts.firstOrNull()?.id ?: 0L) }
+        var accountId by remember(msg.id) { mutableStateOf(guess.accountId ?: accounts.firstOrNull()?.id ?: 0L) }
         val cats = if (type == TransactionType.INCOME) EgyptianPresets.incomeCategories else EgyptianPresets.expenseCategories
-        var category by remember(msg.id, type) { mutableStateOf(cats.first()) }
+        var category by remember(msg.id, type) { mutableStateOf(guess.category?.takeIf { it in cats } ?: cats.first()) }
 
         FullScreenFormDialog(
             title = tr("Convert to transaction", "تحويل لمعاملة", "In Buchung umwandeln", "Convertir en transaction"),
@@ -226,7 +225,7 @@ fun MissedMessagesScreen(
                 Text("ACCOUNT", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(accounts) { acc ->
-                        FilterChip(selected = accountId == acc.id, onClick = { accountId = acc.id }, label = { Text(acc.name) })
+                        FilterChip(selected = accountId == acc.id, onClick = { accountId = acc.id }, label = { Text(if (acc.last4.isNotBlank()) "${acc.name} ••••${acc.last4}" else acc.name) })
                     }
                 }
             }
