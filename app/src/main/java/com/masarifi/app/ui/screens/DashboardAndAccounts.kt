@@ -35,6 +35,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Add
@@ -158,7 +163,7 @@ fun DashboardScreen(
     onOpenBills: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenMissedMessages: () -> Unit = {},
-    onAddTransaction: (Long, TransactionType, Long, String, String, String, Long?, String, String) -> Unit,
+    onAddTransaction: (Long, TransactionType, Long, String, String, String, Long?, String, String, Long) -> Unit,
     onSaveAccount: (AccountEntity) -> Unit,
     onUpdateCategory: (Long, String) -> Unit,
     onUpdateTransactionDetails: (Long, String, String, String, String) -> Unit = { _, _, _, _, _ -> },
@@ -861,7 +866,7 @@ fun DashboardScreen(
                                         duration = SnackbarDuration.Short
                                     )
                                     if (res == SnackbarResult.ActionPerformed) {
-                                        onAddTransaction(tx.accountId, tx.type, tx.amount, tx.category, tx.merchant, tx.note, tx.toAccountId, tx.photoUri, tx.tripTag)
+                                        onAddTransaction(tx.accountId, tx.type, tx.amount, tx.category, tx.merchant, tx.note, tx.toAccountId, tx.photoUri, tx.tripTag, System.currentTimeMillis())
                                     }
                                 }
                                 true
@@ -931,8 +936,8 @@ fun DashboardScreen(
             initialType = dialogInitialType,
             initialAccountId = dialogPresetAccountId ?: accounts.first().id,
             onDismiss = { showTxDialog = false },
-            onSave = { accId, type, amount, cat, merchant, note, toId, photoUri, tripTag ->
-                onAddTransaction(accId, type, amount, cat, merchant, note, toId, photoUri, tripTag)
+            onSave = { accId, type, amount, cat, merchant, note, toId, photoUri, tripTag, timestamp ->
+                onAddTransaction(accId, type, amount, cat, merchant, note, toId, photoUri, tripTag, timestamp)
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 Toast.makeText(ctx, "Saved ✓", Toast.LENGTH_SHORT).show()
                 showTxDialog = false
@@ -1015,7 +1020,7 @@ fun DashboardScreen(
                     val amt = parseMoneyToPiasters(amountText) ?: return@Button
                     val acc = targetAcc ?: return@Button
                     if (amt > 0L) {
-                        onAddTransaction(acc.id, TransactionType.EXPENSE, amt, "Shopping", merchantText, "Scanned receipt", null, "", "")
+                        onAddTransaction(acc.id, TransactionType.EXPENSE, amt, "Shopping", merchantText, "Scanned receipt", null, "", "", System.currentTimeMillis())
                     }
                     scannedDraft = null
                 }) { Text("Save") }
@@ -1388,13 +1393,14 @@ fun AccountsScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddTransactionDialog(
     accounts: List<AccountEntity>,
     initialType: TransactionType,
     initialAccountId: Long,
     onDismiss: () -> Unit,
-    onSave: (Long, TransactionType, Long, String, String, String, Long?, String, String) -> Unit
+    onSave: (Long, TransactionType, Long, String, String, String, Long?, String, String, Long) -> Unit
 ) {
     val ctx = LocalContext.current
     var type by remember { mutableStateOf(initialType) }
@@ -1405,90 +1411,176 @@ private fun AddTransactionDialog(
     var note by remember { mutableStateOf("") }
     var tripTag by remember { mutableStateOf("") }
     var photoPath by remember { mutableStateOf("") }
+    var dateMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var expandedSection by remember { mutableStateOf("") }
     val categories = if (type == TransactionType.INCOME) EgyptianPresets.incomeCategories else EgyptianPresets.expenseCategories
     var category by remember(type) { mutableStateOf(categories.first()) }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) {
-            photoPath = saveTxPhotoCopy(ctx, uri) ?: ""
+        if (uri != null) photoPath = saveTxPhotoCopy(ctx, uri) ?: ""
+    }
+    val amountColor = when (type) {
+        TransactionType.EXPENSE -> ExpenseRed
+        TransactionType.INCOME -> IncomeGreen
+        else -> BrandTeal
+    }
+    val selectedAccount = accounts.firstOrNull { it.id == accountId }
+    val selectedToAccount = accounts.firstOrNull { it.id == toAccountId }
+
+    @Composable
+    fun selectorRow(label: String, value: String, section: String, leading: @Composable () -> Unit) {
+        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Card(
+            modifier = Modifier.fillMaxWidth().clickable { expandedSection = if (expandedSection == section) "" else section },
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                leading()
+                Spacer(Modifier.width(10.dp))
+                Text(value, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text("›", fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 
     FullScreenFormDialog(
-        title = "Add Transaction",
+        title = "New Transaction",
         confirmLabel = "Save Transaction",
         onDismiss = onDismiss,
         onConfirm = {
             val amount = parseMoneyToPiasters(amountText) ?: return@FullScreenFormDialog
             if (amount <= 0L) return@FullScreenFormDialog
-            onSave(accountId, type, amount, category, merchant, note, if (type == TransactionType.TRANSFER) toAccountId else null, photoPath, tripTag)
+            onSave(accountId, type, amount, category, merchant, note, if (type == TransactionType.TRANSFER) toAccountId else null, photoPath, tripTag, dateMillis)
         }
     ) {
-        Text("TYPE", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant).padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
             listOf(TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.TRANSFER).forEach { t ->
-                FilterChip(
-                    selected = type == t,
-                    onClick = { type = t },
-                    label = { Text(t.name.lowercase().replaceFirstChar { it.uppercase() }) }
-                )
+                val selected = type == t
+                Box(
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(11.dp))
+                        .background(if (selected) BrandTeal else Color.Transparent)
+                        .clickable { type = t; expandedSection = "" }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        t.name.lowercase().replaceFirstChar { it.uppercase() },
+                        fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
-        OutlinedTextField(
-            value = amountText,
-            onValueChange = { amountText = it },
-            label = { Text("Amount (EGP)") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Text(if (type == TransactionType.TRANSFER) "FROM ACCOUNT" else "ACCOUNT", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(accounts) { acc ->
-                FilterChip(
-                    selected = accountId == acc.id,
-                    onClick = { accountId = acc.id },
-                    label = { Text(acc.name) }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("EGP", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.width(10.dp))
+            Box(contentAlignment = Alignment.Center) {
+                if (amountText.isEmpty()) {
+                    Text("0", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
+                }
+                BasicTextField(
+                    value = amountText,
+                    onValueChange = { v -> amountText = v.filter { it.isDigit() || it == '.' } },
+                    textStyle = TextStyle(fontSize = 40.sp, fontWeight = FontWeight.Bold, color = amountColor, textAlign = TextAlign.Center),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.width(180.dp)
                 )
             }
         }
         if (type == TransactionType.TRANSFER) {
-            Text("TO ACCOUNT", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(accounts.filter { it.id != accountId }) { acc ->
-                    FilterChip(
-                        selected = toAccountId == acc.id,
-                        onClick = { toAccountId = acc.id },
-                        label = { Text(acc.name) }
-                    )
+            selectorRow("FROM ACCOUNT", selectedAccount?.let { if (it.last4.isNotBlank()) "${it.name} ••••${it.last4}" else it.name } ?: "Select source account", "from") {
+                Icon(Icons.Outlined.ArrowUpward, contentDescription = null, tint = BrandTeal)
+            }
+            if (expandedSection == "from") {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(accounts) { acc ->
+                        FilterChip(selected = accountId == acc.id, onClick = { accountId = acc.id; expandedSection = "" },
+                            label = { Text(if (acc.last4.isNotBlank()) "${acc.name} ••••${acc.last4}" else acc.name) })
+                    }
+                }
+            }
+            selectorRow("TO ACCOUNT", selectedToAccount?.let { if (it.last4.isNotBlank()) "${it.name} ••••${it.last4}" else it.name } ?: "Select destination account", "to") {
+                Icon(Icons.Outlined.ArrowDownward, contentDescription = null, tint = BrandTeal)
+            }
+            if (expandedSection == "to") {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(accounts.filter { it.id != accountId }) { acc ->
+                        FilterChip(selected = toAccountId == acc.id, onClick = { toAccountId = acc.id; expandedSection = "" },
+                            label = { Text(if (acc.last4.isNotBlank()) "${acc.name} ••••${acc.last4}" else acc.name) })
+                    }
                 }
             }
         } else {
-            Text("CATEGORY", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(categories) { c ->
-                    FilterChip(selected = category == c, onClick = { category = c }, leadingIcon = { val (ic, tint) = categoryIcon(c); Icon(ic, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp)) }, label = { Text(c) })
+            selectorRow("CATEGORY", category, "category") { CategoryIconBadge(category, sizeDp = 36) }
+            if (expandedSection == "category") {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(categories) { c ->
+                        FilterChip(selected = category == c, onClick = { category = c; expandedSection = "" },
+                            leadingIcon = { val (ic, tint) = categoryIcon(c); Icon(ic, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp)) },
+                            label = { Text(c) })
+                    }
                 }
             }
+            selectorRow("ACCOUNT", selectedAccount?.let { if (it.last4.isNotBlank()) "${it.name} ••••${it.last4}" else it.name } ?: "Select account", "account") {
+                Icon(Icons.Outlined.Wallet, contentDescription = null, tint = BrandTeal)
+            }
+            if (expandedSection == "account") {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(accounts) { acc ->
+                        FilterChip(selected = accountId == acc.id, onClick = { accountId = acc.id; expandedSection = "" },
+                            label = { Text(if (acc.last4.isNotBlank()) "${acc.name} ••••${acc.last4}" else acc.name) })
+                    }
+                }
+            }
+            OutlinedTextField(
+                value = merchant, onValueChange = { merchant = it },
+                label = { Text(if (type == TransactionType.INCOME) "What did you earn from?" else "What did you spend on?") },
+                singleLine = true, modifier = Modifier.fillMaxWidth()
+            )
         }
-        OutlinedTextField(value = merchant, onValueChange = { merchant = it }, label = { Text("Merchant / Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Note (optional)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = tripTag, onValueChange = { tripTag = it }, label = { Text("Trip tag (optional, e.g. Dahab)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Note (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        selectorRow("DATE", SimpleDateFormat("MMMM d, yyyy", Locale.ENGLISH).format(Date(dateMillis)), "date") {
+            Icon(Icons.Outlined.DateRange, contentDescription = null, tint = BrandTeal)
+        }
+        if (expandedSection == "date") {
+            OutlinedButton(onClick = { showDatePicker = true }, modifier = Modifier.fillMaxWidth()) { Text("Pick date") }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(
-                onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                modifier = Modifier.weight(1f)
-            ) {
+            OutlinedButton(onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Outlined.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(if (photoPath.isBlank()) "Attach Photo" else "Change Photo")
             }
-            if (photoPath.isNotBlank()) {
-                TextButton(onClick = { photoPath = "" }) { Text("Remove", color = ExpenseRed) }
-            }
+            if (photoPath.isNotBlank()) TextButton(onClick = { photoPath = "" }) { Text("Remove", color = ExpenseRed) }
         }
-        if (photoPath.isNotBlank()) {
-            TxPhotoPreview(photoPath)
-        }
+        if (photoPath.isNotBlank()) TxPhotoPreview(photoPath)
+        OutlinedTextField(value = tripTag, onValueChange = { tripTag = it }, label = { Text("Trip tag (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    }
+    if (showDatePicker) {
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = dateMillis)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let { dateMillis = it + 12 * 60 * 60 * 1000L }
+                    showDatePicker = false; expandedSection = ""
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } }
+        ) { DatePicker(state = pickerState) }
     }
 }
 

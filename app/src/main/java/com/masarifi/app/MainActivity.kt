@@ -382,8 +382,8 @@ private fun MasarifiShell(
                     onOpenBills = { route = AppRoute.BILLS },
                     onOpenSettings = { route = AppRoute.SETTINGS },
                     onOpenMissedMessages = { route = AppRoute.MISSED_MESSAGES },
-                    onAddTransaction = { accId, type, amount, cat, merchant, note, toId, photoUri, tripTag ->
-                        vm.addTransaction(accId, type, amount, cat, merchant, note, toId, photoUri, tripTag)
+                    onAddTransaction = { accId, type, amount, cat, merchant, note, toId, photoUri, tripTag, timestamp ->
+                        vm.addTransaction(accId, type, amount, cat, merchant, note, toId, photoUri, tripTag, timestamp)
                     },
                     onSaveAccount = vm::saveAccount,
                     onUpdateCategory = vm::updateCategory,

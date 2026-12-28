@@ -102,9 +102,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         note: String = "",
         toAccountId: Long? = null,
         photoUri: String = "",
-        tripTag: String = ""
+        tripTag: String = "",
+        timestamp: Long = System.currentTimeMillis()
     ) = viewModelScope.launch {
-        repo.addManualTransaction(accountId, type, amount, category, merchant, note, toAccountId, photoUri = photoUri, tripTag = tripTag)
+        repo.addManualTransaction(accountId, type, amount, category, merchant, note, toAccountId, timestamp = timestamp, photoUri = photoUri, tripTag = tripTag)
     }
 
     fun updateCategory(txId: Long, category: String) = viewModelScope.launch {
