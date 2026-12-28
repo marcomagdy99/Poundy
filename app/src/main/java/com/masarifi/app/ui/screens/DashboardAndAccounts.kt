@@ -121,6 +121,7 @@ import com.masarifi.app.data.model.TransactionEntity
 import com.masarifi.app.data.model.TransactionType
 import com.masarifi.app.ui.BrandBlue
 import com.masarifi.app.ui.BrandTeal
+import com.masarifi.app.ui.CategoryIconBadge
 import com.masarifi.app.ui.ExpenseRed
 import com.masarifi.app.ui.IncomeGreen
 import com.masarifi.app.ui.formatEgp
@@ -426,8 +427,8 @@ fun DashboardScreen(
                         if (totalCreditOwed > 0L) {
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = "${tr("You owe", "عليك", "Du schuldest", "Vous devez")} ${formatEgp(totalCreditOwed, showDecimals = false, hidden = hideAmounts)}",
-                                color = Color(0xFFFCD34D),
+                                text = "${tr("You owe", "عليك", "Du schuldest", "Vous devez")} -${formatEgp(totalCreditOwed, showDecimals = false, hidden = hideAmounts)}",
+                                color = Color(0xFFF87171),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -578,7 +579,7 @@ fun DashboardScreen(
                                     bankKey = account.bankKey,
                                     shortName = EgyptianPresets.banks.firstOrNull { it.key == account.bankKey }?.shortName ?: account.name.take(2),
                                     colorHex = account.colorHex,
-                                    sizeDp = 28
+                                    sizeDp = 36
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
@@ -612,6 +613,25 @@ fun DashboardScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         fontSize = 12.sp
                                     )
+                                    Spacer(Modifier.height(6.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(5.dp)
+                                            .clip(RoundedCornerShape(3.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(
+                                                    (account.creditSpent.toFloat() / account.creditLimit.toFloat())
+                                                        .coerceIn(0f, 1f)
+                                                )
+                                                .height(5.dp)
+                                                .clip(RoundedCornerShape(3.dp))
+                                                .background(ExpenseRed)
+                                        )
+                                    }
                                 } else {
                                     Text(
                                         tr("Set credit limit", "حدد حد الكارت", "Limit festlegen", "Définir la limite"),
@@ -629,6 +649,8 @@ fun DashboardScreen(
                             } else {
                                 Text(
                                     formatEgp(account.balance, hidden = hideAmounts),
+                                    color = if (account.balance < 0L) ExpenseRed
+                                        else MaterialTheme.colorScheme.onSurface,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 16.sp
                                 )
@@ -1023,15 +1045,11 @@ private fun QuickActionButton(label: String, icon: ImageVector, onClick: () -> U
 
 @Composable
 private fun TransactionRow(tx: TransactionEntity, accountName: String, hideAmounts: Boolean = false, onClick: () -> Unit) {
-    val (color, prefix, icon) = when (tx.type) {
-        TransactionType.EXPENSE -> Triple(ExpenseRed, "-", Icons.Outlined.ArrowUpward)
-        TransactionType.INCOME -> Triple(IncomeGreen, "+", Icons.Outlined.ArrowDownward)
-        TransactionType.TRANSFER -> Triple(BrandTeal, "", Icons.Outlined.SwapHoriz)
-        TransactionType.ADJUSTMENT -> Triple(
-            Color(0xFFD97706),
-            if (tx.amount >= 0) "+" else "-",
-            Icons.Outlined.Edit
-        )
+    val (color, prefix) = when (tx.type) {
+        TransactionType.EXPENSE -> ExpenseRed to "-"
+        TransactionType.INCOME -> IncomeGreen to "+"
+        TransactionType.TRANSFER -> BrandTeal to ""
+        TransactionType.ADJUSTMENT -> Color(0xFFD97706) to if (tx.amount >= 0) "+" else "-"
     }
     Surface(
         modifier = Modifier
@@ -1046,15 +1064,7 @@ private fun TransactionRow(tx: TransactionEntity, accountName: String, hideAmoun
             modifier = Modifier.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(color.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
-            }
+            CategoryIconBadge(tx.category)
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(tx.merchant, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
