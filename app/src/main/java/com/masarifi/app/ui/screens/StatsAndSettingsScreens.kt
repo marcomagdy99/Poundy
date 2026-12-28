@@ -40,6 +40,11 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material.icons.outlined.RadioButtonChecked
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.automirrored.outlined.Rule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -556,6 +561,7 @@ fun SettingsScreen(
     onOpenHousehold: () -> Unit = {},
     onOpenWrapped: () -> Unit = {},
     onOpenCategories: () -> Unit = {},
+    exportCycleStartMillis: Long = 0L,
     onOpenGoalsTabs: () -> Unit = {},
     onExportCsv: (Boolean) -> Unit = {},
     onExportHtml: (Boolean) -> Unit = {},
@@ -916,47 +922,26 @@ fun SettingsScreen(
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Export & Encrypted Backup", fontWeight = FontWeight.Bold)
-                    var exportCurrentCycle by remember { mutableStateOf(false) }
-                    Text(
-                        tr("Export scope", "نطاق التصدير", "Exportbereich", "Portée de l'export"),
-                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(
-                            selected = exportCurrentCycle,
-                            onClick = { exportCurrentCycle = true },
-                            label = { Text(tr("Current month", "الشهر الحالي", "Aktueller Monat", "Mois actuel")) }
-                        )
-                        FilterChip(
-                            selected = !exportCurrentCycle,
-                            onClick = { exportCurrentCycle = false },
-                            label = { Text(tr("All transactions", "كل المعاملات", "Alle Transaktionen", "Toutes les transactions")) }
-                        )
+                    var showExportSheet by remember { mutableStateOf(false) }
+                    Button(onClick = { showExportSheet = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text(tr("Export Expenses", "تصدير المصروفات", "Ausgaben exportieren", "Exporter les dépenses"))
                     }
-                    OutlinedTextField(
-                        value = backupPassword,
-                        onValueChange = { backupPassword = it },
-                        label = { Text(tr("Backup Password (required for email, AES-256)", "كلمة مرور النسخة (مطلوبة للإيميل، AES-256)", "Backup-Passwort (für E-Mail erforderlich, AES-256)", "Mot de passe (requis pour l'e-mail, AES-256)")) },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf<Pair<String, () -> Unit>>(
-                            "CSV" to { onExportCsv(exportCurrentCycle) },
-                            "HTML" to { onExportHtml(exportCurrentCycle) },
-                            "PDF" to { onExportPdf(exportCurrentCycle) },
-                            "Share" to onExportBackup
-                        ).forEach { (label, action) ->
-                            OutlinedButton(
-                                onClick = action,
-                                modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
-                            ) {
-                                Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+                    OutlinedButton(onClick = onExportBackup, modifier = Modifier.fillMaxWidth()) {
+                        Text(tr("Share Backup (JSON)", "مشاركة النسخة الاحتياطية", "Backup teilen (JSON)", "Partager la sauvegarde (JSON)"))
+                    }
+                    if (showExportSheet) {
+                        ExportSheetDialog(
+                            cycleStartMillis = exportCycleStartMillis,
+                            onDismiss = { showExportSheet = false },
+                            onExport = { currentCycle, format ->
+                                showExportSheet = false
+                                when (format) {
+                                    "CSV" -> onExportCsv(currentCycle)
+                                    "PDF" -> onExportPdf(currentCycle)
+                                    else -> onExportHtml(currentCycle)
+                                }
                             }
-                        }
+                        )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
@@ -1190,6 +1175,102 @@ fun RulesAndTestScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+    }
+}
+
+
+@Composable
+private fun ExportSheetDialog(
+    cycleStartMillis: Long,
+    onDismiss: () -> Unit,
+    onExport: (Boolean, String) -> Unit
+) {
+    var currentCycle by remember { mutableStateOf(true) }
+    var format by remember { mutableStateOf("HTML") }
+    val dateFmt = remember { java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.US) }
+    val rangeText = if (cycleStartMillis > 0L) {
+        "${dateFmt.format(java.util.Date(cycleStartMillis))} - ${dateFmt.format(java.util.Date())}"
+    } else ""
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr("Export Expenses", "تصدير المصروفات", "Ausgaben exportieren", "Exporter les dépenses"), fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ExportRadioCard(
+                    selected = currentCycle,
+                    title = tr("Current month", "الشهر الحالي", "Aktueller Monat", "Mois actuel"),
+                    subtitle = rangeText,
+                    onClick = { currentCycle = true }
+                )
+                ExportRadioCard(
+                    selected = !currentCycle,
+                    title = tr("All expenses", "كل المصروفات", "Alle Ausgaben", "Toutes les dépenses"),
+                    subtitle = tr("Every transaction recorded", "كل المعاملات المسجلة", "Alle erfassten Transaktionen", "Toutes les transactions"),
+                    onClick = { currentCycle = false }
+                )
+                Spacer(Modifier.height(4.dp))
+                listOf(
+                    Triple("HTML", Icons.Outlined.Description, tr("HTML report", "تقرير HTML", "HTML-Bericht", "Rapport HTML")),
+                    Triple("CSV", Icons.Outlined.TableChart, tr("CSV spreadsheet", "جدول CSV", "CSV-Tabelle", "Tableur CSV")),
+                    Triple("PDF", Icons.Outlined.PictureAsPdf, "PDF")
+                ).forEach { (value, icon, label) ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable { format = value }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(12.dp))
+                        Text(label, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Icon(
+                            if (format == value) Icons.Outlined.RadioButtonChecked
+                            else Icons.Outlined.RadioButtonUnchecked,
+                            contentDescription = null,
+                            tint = if (format == value) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onExport(currentCycle, format) }) {
+                Text(tr("Export", "صدّر", "Exportieren", "Exporter"))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(tr("Cancel", "إلغاء", "Abbrechen", "Annuler"))
+            }
+        }
+    )
+}
+
+@Composable
+private fun ExportRadioCard(selected: Boolean, title: String, subtitle: String, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = androidx.compose.foundation.BorderStroke(
+            if (selected) 1.5.dp else 1.dp,
+            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+        )
+    ) {
+        Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.Bold)
+                if (subtitle.isNotBlank()) {
+                    Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Icon(
+                if (selected) Icons.Outlined.RadioButtonChecked else Icons.Outlined.RadioButtonUnchecked,
+                contentDescription = null,
+                tint = if (selected) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

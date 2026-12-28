@@ -501,6 +501,7 @@ private fun MasarifiShell(
                     onOpenGoalsTabs = { route = AppRoute.GOALS_TABS },
                     onOpenWrapped = { route = AppRoute.WRAPPED },
                     onOpenCategories = { route = AppRoute.CATEGORIES },
+                    exportCycleStartMillis = com.masarifi.app.domain.cycleStartMillis(transactions, monthStartSalaryMode, monthStartDay),
                     onExportCsv = { vm.exportCsv(context, it) },
                     onExportHtml = { vm.exportHtml(context, it) },
                     onExportPdf = { vm.exportPdf(context, it) },
