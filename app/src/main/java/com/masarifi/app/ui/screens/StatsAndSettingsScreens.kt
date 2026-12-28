@@ -557,9 +557,9 @@ fun SettingsScreen(
     onOpenWrapped: () -> Unit = {},
     onOpenCategories: () -> Unit = {},
     onOpenGoalsTabs: () -> Unit = {},
-    onExportCsv: () -> Unit = {},
-    onExportHtml: () -> Unit = {},
-    onExportPdf: () -> Unit = {},
+    onExportCsv: (Boolean) -> Unit = {},
+    onExportHtml: (Boolean) -> Unit = {},
+    onExportPdf: (Boolean) -> Unit = {},
     onExportBackup: () -> Unit = {},
     onEmailBackup: (String) -> Unit = {},
     statusMessage: String? = null,
@@ -916,6 +916,23 @@ fun SettingsScreen(
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Export & Encrypted Backup", fontWeight = FontWeight.Bold)
+                    var exportCurrentCycle by remember { mutableStateOf(false) }
+                    Text(
+                        tr("Export scope", "نطاق التصدير", "Exportbereich", "Portée de l'export"),
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = exportCurrentCycle,
+                            onClick = { exportCurrentCycle = true },
+                            label = { Text(tr("Current month", "الشهر الحالي", "Aktueller Monat", "Mois actuel")) }
+                        )
+                        FilterChip(
+                            selected = !exportCurrentCycle,
+                            onClick = { exportCurrentCycle = false },
+                            label = { Text(tr("All transactions", "كل المعاملات", "Alle Transaktionen", "Toutes les transactions")) }
+                        )
+                    }
                     OutlinedTextField(
                         value = backupPassword,
                         onValueChange = { backupPassword = it },
@@ -926,10 +943,10 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(
-                            "CSV" to onExportCsv,
-                            "HTML" to onExportHtml,
-                            "PDF" to onExportPdf,
+                        listOf<Pair<String, () -> Unit>>(
+                            "CSV" to { onExportCsv(exportCurrentCycle) },
+                            "HTML" to { onExportHtml(exportCurrentCycle) },
+                            "PDF" to { onExportPdf(exportCurrentCycle) },
                             "Share" to onExportBackup
                         ).forEach { (label, action) ->
                             OutlinedButton(

@@ -189,18 +189,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _statusMessage.value = "Imported $count transaction(s) from SMS inbox."
     }
 
-    fun exportCsv(context: Context) = viewModelScope.launch {
-        val csv = DataExporter.buildCsv(repo.allTransactions(), repo.allAccounts())
+    // Exporters already take a transaction list, so scope is a filter here:
+    // current cycle respects the fixed-day / salary-arrival month start.
+    private suspend fun scopedTransactions(currentCycleOnly: Boolean): List<TransactionEntity> {
+        val all = repo.allTransactions()
+        if (!currentCycleOnly) return all
+        val start = com.masarifi.app.domain.cycleStartMillis(
+            all, monthStartSalaryMode.value, monthStartDay.value
+        )
+        return all.filter { it.timestamp >= start }
+    }
+
+    fun exportCsv(context: Context, currentCycleOnly: Boolean = false) = viewModelScope.launch {
+        val csv = DataExporter.buildCsv(scopedTransactions(currentCycleOnly), repo.allAccounts())
         DataExporter.shareTextReport(context, "Poundy Transactions (CSV)", csv)
     }
 
-    fun exportHtml(context: Context) = viewModelScope.launch {
-        val html = DataExporter.buildHtmlReport(repo.allTransactions(), repo.allAccounts())
+    fun exportHtml(context: Context, currentCycleOnly: Boolean = false) = viewModelScope.launch {
+        val html = DataExporter.buildHtmlReport(scopedTransactions(currentCycleOnly), repo.allAccounts())
         DataExporter.shareTextReport(context, "Poundy Report (HTML)", html)
     }
 
-    fun exportPdf(context: Context) = viewModelScope.launch {
-        runCatching { DataExporter.sharePdfReport(context, repo.allTransactions(), repo.allAccounts()) }
+    fun exportPdf(context: Context, currentCycleOnly: Boolean = false) = viewModelScope.launch {
+        runCatching { DataExporter.sharePdfReport(context, scopedTransactions(currentCycleOnly), repo.allAccounts()) }
             .onFailure { _statusMessage.value = "PDF export failed: ${it.message}" }
     }
 
