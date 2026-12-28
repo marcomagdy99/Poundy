@@ -922,6 +922,15 @@ fun SettingsScreen(
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Export & Encrypted Backup", fontWeight = FontWeight.Bold)
+                    OutlinedTextField(
+                        value = backupPassword,
+                        onValueChange = { backupPassword = it },
+                        label = { Text(tr("Backup password", "كلمة سر النسخة الاحتياطية", "Backup-Passwort", "Mot de passe de sauvegarde")) },
+                        singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     var showExportSheet by remember { mutableStateOf(false) }
                     Button(onClick = { showExportSheet = true }, modifier = Modifier.fillMaxWidth()) {
                         Text(tr("Export Expenses", "تصدير المصروفات", "Ausgaben exportieren", "Exporter les dépenses"))
