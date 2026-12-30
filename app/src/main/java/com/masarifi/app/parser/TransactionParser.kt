@@ -421,6 +421,36 @@ object TransactionParser {
         }
     }
 
+    /** True when a merchant label is a generic transfer placeholder (e.g. "IPN Transfer", "InstaPay"). */
+    fun isGenericTransferMerchant(merchant: String): Boolean {
+        val m = merchant.trim().lowercase(Locale.ROOT)
+        return m.isEmpty() || m == "ipn transfer" || m == "instapay" || m == "ipn" || m == "transfer"
+    }
+
+    /**
+     * Matches a bank SMS and an InstaPay app notification for the same transfer
+     * (different sources, same type and amount, at least one mentioning IPN/InstaPay).
+     */
+    fun findCrossSourceDuplicate(
+        incoming: ParseOutcome.Matched,
+        incomingSource: com.masarifi.app.data.model.TransactionSource,
+        incomingRawText: String,
+        recentTransactions: List<TransactionEntity>
+    ): TransactionEntity? {
+        val incomingIsIpn = isInstapayOrIpn(incoming.bankName, incoming.merchant, incomingRawText)
+        return recentTransactions.firstOrNull { tx ->
+            tx.source != incomingSource &&
+                tx.type == incoming.type &&
+                tx.amount == incoming.amount &&
+                (incomingIsIpn || isInstapayOrIpn("", tx.merchant, tx.rawMessage))
+        }
+    }
+
+    private fun isInstapayOrIpn(bankName: String, merchant: String, rawText: String): Boolean {
+        val combined = "$bankName $merchant $rawText".lowercase(Locale.ROOT)
+        return combined.contains("instapay") || Regex("""\bipn\b""").containsMatchIn(combined)
+    }
+
     private fun extractAmount(text: String): Long? {
         val match = currencyAmountRegex.find(text) ?: fallbackAmountRegex.find(text) ?: return null
         val raw = match.groupValues.drop(1).firstOrNull { it.isNotBlank() } ?: return null

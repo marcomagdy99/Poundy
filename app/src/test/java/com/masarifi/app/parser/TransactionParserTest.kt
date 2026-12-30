@@ -476,4 +476,70 @@ class TransactionParserTest {
         val arabic = "تم خصم ٤٥٠ جنيه من حسابك لدى متجر. رصيدك الحالي ٩٠٠ جنيه"
         assertTrue(TransactionParser.looksLikeTransactionAlert(arabic))
     }
+
+    @Test
+    fun dedupesBankIpnSmsWithInstaPayNotification() {
+        val existingSms = com.masarifi.app.data.model.TransactionEntity(
+            id = 10L,
+            accountId = 1L,
+            type = TransactionType.INCOME,
+            amount = 15000L,
+            category = "Transfer",
+            merchant = "IPN Transfer",
+            source = com.masarifi.app.data.model.TransactionSource.SMS,
+            rawMessage = "Your account was credited EGP 150.00 IPN"
+        )
+        val incomingNotif = ParseOutcome.Matched(
+            type = TransactionType.INCOME,
+            amount = 15000L,
+            bankName = "InstaPay",
+            merchant = "sboshra10",
+            category = "Income",
+            last4 = null,
+            matchedAccountId = null,
+            matchedAccountName = null,
+            fingerprint = "INCOME:150.00:instapay:sboshra10"
+        )
+        val dup = TransactionParser.findCrossSourceDuplicate(
+            incoming = incomingNotif,
+            incomingSource = com.masarifi.app.data.model.TransactionSource.NOTIFICATION,
+            incomingRawText = "You have received 150.00 EGP from sboshra10@instapay",
+            recentTransactions = listOf(existingSms)
+        )
+        assertEquals(10L, dup?.id)
+        assertTrue(TransactionParser.isGenericTransferMerchant(existingSms.merchant))
+        assertTrue(!TransactionParser.isGenericTransferMerchant(incomingNotif.merchant))
+    }
+
+    @Test
+    fun doesNotDedupeSameSourceTransactions() {
+        val existingSms = com.masarifi.app.data.model.TransactionEntity(
+            id = 11L,
+            accountId = 1L,
+            type = TransactionType.INCOME,
+            amount = 15000L,
+            category = "Transfer",
+            merchant = "IPN Transfer",
+            source = com.masarifi.app.data.model.TransactionSource.SMS,
+            rawMessage = "Your account was credited EGP 150.00 IPN"
+        )
+        val anotherSms = ParseOutcome.Matched(
+            type = TransactionType.INCOME,
+            amount = 15000L,
+            bankName = "QNB",
+            merchant = "IPN Transfer",
+            category = "Transfer",
+            last4 = null,
+            matchedAccountId = 1L,
+            matchedAccountName = "QNB",
+            fingerprint = "INCOME:150.00:qnb:ipntransfer"
+        )
+        val dup = TransactionParser.findCrossSourceDuplicate(
+            incoming = anotherSms,
+            incomingSource = com.masarifi.app.data.model.TransactionSource.SMS,
+            incomingRawText = "Your account was credited EGP 150.00 IPN",
+            recentTransactions = listOf(existingSms)
+        )
+        assertEquals(null, dup)
+    }
 }

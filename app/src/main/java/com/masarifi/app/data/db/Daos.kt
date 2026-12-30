@@ -85,6 +85,9 @@ interface TransactionDao {
     @Query("UPDATE transactions SET category = :category WHERE id = :id")
     suspend fun updateCategory(id: Long, category: String)
 
+    @Query("UPDATE transactions SET merchant = :merchant WHERE id = :id")
+    suspend fun updateMerchant(id: Long, merchant: String)
+
     @Query("UPDATE transactions SET category = :toCategory WHERE category = :fromCategory")
     suspend fun renameCategory(fromCategory: String, toCategory: String)
 

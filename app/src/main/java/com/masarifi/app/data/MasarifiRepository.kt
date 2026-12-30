@@ -420,6 +420,18 @@ class MasarifiRepository(
 
         val dedupeSince = timestamp - DEDUPE_WINDOW_MS
         if (db.transactionDao().countByFingerprintSince(parsed.fingerprint, dedupeSince) > 0) return null
+        val dedupeRecent = db.transactionDao().getSince(dedupeSince)
+        val crossDup = TransactionParser.findCrossSourceDuplicate(parsed, source, body, dedupeRecent)
+        if (crossDup != null) {
+            // Keep the richer sender name (e.g. InstaPay handle) instead of generic "IPN Transfer".
+            if (TransactionParser.isGenericTransferMerchant(crossDup.merchant) &&
+                !TransactionParser.isGenericTransferMerchant(parsed.merchant)
+            ) {
+                db.transactionDao().updateMerchant(crossDup.id, parsed.merchant)
+                MasarifiWidgetUpdater.refresh(context)
+            }
+            return null
+        }
 
         val defaultId = prefs.defaultAccountId.first()
         var matchedId = parsed.matchedAccountId
