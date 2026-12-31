@@ -70,6 +70,8 @@ dependencies {
     implementation(libs.androidx.glance.material3)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.mlkit.text.recognition)
+    implementation("io.github.ehsannarmani:compose-charts:0.1.7")
+    implementation("com.airbnb.android:lottie-compose:6.7.1")
 
     testImplementation(libs.junit)
     // Real org.json on the JVM so backup codec unit tests run the same JSON code as the app.

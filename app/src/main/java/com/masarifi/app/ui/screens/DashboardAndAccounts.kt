@@ -428,8 +428,13 @@ fun DashboardScreen(
                             }
                         }
                         Spacer(Modifier.height(10.dp))
+                        val animatedBalance by androidx.compose.animation.core.animateFloatAsState(
+                            targetValue = totalBalance.toFloat(),
+                            animationSpec = androidx.compose.animation.core.tween(durationMillis = 500),
+                            label = "hero_balance"
+                        )
                         Text(
-                            text = formatEgp(totalBalance, hidden = hideAmounts),
+                            text = formatEgp(animatedBalance.toLong(), hidden = hideAmounts),
                             color = Color.White,
                             fontSize = 32.sp,
                             fontWeight = FontWeight.Bold,
@@ -893,24 +898,37 @@ fun DashboardScreen(
                         .padding(horizontal = 16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
-                    Text(
-                        if (transactions.isEmpty())
-                            tr(
-                                "No transactions yet. Tap Add or enable SMS & Notification reading in More > Settings.",
-                                "لا توجد معاملات بعد. اضغط Add أو فعّل قراءة الرسايل والإشعارات من الإعدادات.",
-                                "Noch keine Transaktionen. Tippe auf Hinzufügen oder aktiviere SMS-Tracking in den Einstellungen.",
-                                "Aucune transaction. Appuyez sur Ajouter ou activez la lecture des SMS dans Paramètres."
-                            )
-                        else
-                            tr(
-                                "No transactions match your search or filter.",
-                                "لا توجد معاملات تطابق البحث أو الفلتر.",
-                                "Keine Transaktionen passen zur Suche.",
-                                "Aucune transaction ne correspond à votre recherche."
-                            ),
-                        modifier = Modifier.padding(18.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        val emptyComp by com.airbnb.lottie.compose.rememberLottieComposition(
+                            com.airbnb.lottie.compose.LottieCompositionSpec.RawRes(com.masarifi.app.R.raw.empty_wallet)
+                        )
+                        com.airbnb.lottie.compose.LottieAnimation(
+                            composition = emptyComp,
+                            iterations = com.airbnb.lottie.compose.LottieConstants.IterateForever,
+                            modifier = Modifier.size(64.dp)
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            if (transactions.isEmpty())
+                                tr(
+                                    "No transactions yet. Tap Add or enable SMS & Notification reading in More > Settings.",
+                                    "لا توجد معاملات بعد. اضغط Add أو فعّل قراءة الرسايل والإشعارات من الإعدادات.",
+                                    "Noch keine Transaktionen. Tippe auf Hinzufügen oder aktiviere SMS-Tracking in den Einstellungen.",
+                                    "Aucune transaction. Appuyez sur Ajouter ou activez la lecture des SMS dans Paramètres."
+                                )
+                            else
+                                tr(
+                                    "No transactions match your search or filter.",
+                                    "لا توجد معاملات تطابق البحث أو الفلتر.",
+                                    "Keine Transaktionen passen zur Suche.",
+                                    "Aucune transaction ne correspond à votre recherche."
+                                ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         } else {
@@ -987,6 +1005,7 @@ fun DashboardScreen(
                                 val dismissState = rememberSwipeToDismissBoxState(
                                     confirmValueChange = { value ->
                                         if (value == SwipeToDismissBoxValue.EndToStart) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             onDeleteTransaction(tx.id)
                                             scope.launch {
                                                 val res = snackbarHostState.showSnackbar(

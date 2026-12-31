@@ -246,59 +246,48 @@ private fun AddCategoryDialog(
     var income by remember { mutableStateOf(false) }
     var group by remember { mutableStateOf("Other") }
     val groupOptions = (groups + "Other").distinct()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(tr("Add Category", "ضيف تصنيف", "Kategorie hinzufügen", "Ajouter une catégorie")) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = name, onValueChange = { name = it },
-                    label = { Text(tr("Category name", "اسم التصنيف", "Kategoriename", "Nom de la catégorie")) },
-                    singleLine = true, modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = emoji, onValueChange = { emoji = it.take(4) },
-                    label = { Text(tr("Emoji (optional)", "إيموجي (اختياري)", "Emoji (optional)", "Emoji (optionnel)")) },
-                    singleLine = true, modifier = Modifier.fillMaxWidth()
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FullScreenFormDialog(
+        title = tr("Add Category", "ضيف تصنيف", "Kategorie hinzufügen", "Ajouter une catégorie"),
+        confirmLabel = tr("Add", "ضيف", "Hinzufügen", "Ajouter"),
+        onDismiss = onDismiss,
+        confirmEnabled = name.isNotBlank(),
+        onConfirm = {
+            onSave(CustomCategory(name.trim(), if (income) "Income" else group, emoji.trim(), income))
+        }
+    ) {
+        OutlinedTextField(
+            value = name, onValueChange = { name = it },
+            label = { Text(tr("Category name", "اسم التصنيف", "Kategoriename", "Nom de la catégorie")) },
+            singleLine = true, modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = emoji, onValueChange = { emoji = it.take(4) },
+            label = { Text(tr("Emoji (optional)", "إيموجي (اختياري)", "Emoji (optional)", "Emoji (optionnel)")) },
+            singleLine = true, modifier = Modifier.fillMaxWidth()
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = !income, onClick = { income = false },
+                label = { Text(tr("Expense", "مصروف", "Ausgabe", "Dépense")) }
+            )
+            FilterChip(
+                selected = income, onClick = { income = true },
+                label = { Text(tr("Income", "دخل", "Einnahme", "Revenu")) }
+            )
+        }
+        if (!income) {
+            Text(
+                tr("Group", "المجموعة", "Gruppe", "Groupe"),
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(groupOptions) { g ->
                     FilterChip(
-                        selected = !income, onClick = { income = false },
-                        label = { Text(tr("Expense", "مصروف", "Ausgabe", "Dépense")) }
-                    )
-                    FilterChip(
-                        selected = income, onClick = { income = true },
-                        label = { Text(tr("Income", "دخل", "Einnahme", "Revenu")) }
+                        selected = group == g, onClick = { group = g },
+                        label = { Text(if (g == "Other") tr("No group / Other", "من غير مجموعة", "Ohne Gruppe", "Sans groupe") else g) }
                     )
                 }
-                if (!income) {
-                    Text(
-                        tr("Group", "المجموعة", "Gruppe", "Groupe"),
-                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(groupOptions) { g ->
-                            FilterChip(
-                                selected = group == g, onClick = { group = g },
-                                label = { Text(if (g == "Other") tr("No group / Other", "من غير مجموعة", "Ohne Gruppe", "Sans groupe") else g) }
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = name.isNotBlank(),
-                onClick = {
-                    onSave(CustomCategory(name.trim(), if (income) "Income" else group, emoji.trim(), income))
-                }
-            ) { Text(tr("Add", "ضيف", "Hinzufügen", "Ajouter")) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(tr("Cancel", "إلغاء", "Abbrechen", "Annuler"))
             }
         }
-    )
+    }
 }

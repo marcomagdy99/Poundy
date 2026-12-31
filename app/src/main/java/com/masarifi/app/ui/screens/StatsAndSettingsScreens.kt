@@ -9,8 +9,12 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import ir.ehsannarmani.compose_charts.PieChart
+import ir.ehsannarmani.compose_charts.models.Pie
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -274,27 +278,33 @@ fun StatsScreen(transactions: List<TransactionEntity>, monthStartDay: Int = 1, h
                         Text("No expenses recorded this month yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
                         val activeEntry = byCategory.firstOrNull { it.key == selectedCategory }
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(190.dp)) {
-                            Canvas(modifier = Modifier.size(164.dp)) {
-                                var startAngle = -90f
-                                byCategory.forEachIndexed { idx, (cat, amount) ->
-                                    val fullSweep = ((amount.toDouble() / totalSpent.toDouble()) * 360.0).toFloat()
-                                    val sweep = (fullSweep * chartProgress).coerceAtLeast(1.5f)
-                                    val isSelected = selectedCategory == null || selectedCategory == cat
-                                    val baseColor = chartColors[idx % chartColors.size]
-                                    drawArc(
-                                        color = if (isSelected) baseColor else baseColor.copy(alpha = 0.25f),
-                                        startAngle = startAngle,
-                                        sweepAngle = sweep,
-                                        useCenter = false,
-                                        style = Stroke(
-                                            width = if (selectedCategory == cat) 34.dp.toPx() else 26.dp.toPx(),
-                                            cap = StrokeCap.Butt
-                                        )
-                                    )
-                                    startAngle += fullSweep
-                                }
+                        val pieData = remember(byCategory, selectedCategory) {
+                            byCategory.mapIndexed { idx, (cat, amount) ->
+                                val baseColor = chartColors[idx % chartColors.size]
+                                Pie(
+                                    label = cat,
+                                    data = amount.toDouble(),
+                                    color = if (selectedCategory == null || selectedCategory == cat) baseColor else baseColor.copy(alpha = 0.3f),
+                                    selectedColor = baseColor,
+                                    selected = selectedCategory == cat
+                                )
                             }
+                        }
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(200.dp)) {
+                            PieChart(
+                                modifier = Modifier.size(176.dp),
+                                data = pieData,
+                                onPieClick = { clicked ->
+                                    selectedCategory = if (selectedCategory == clicked.label) null else clicked.label
+                                },
+                                selectedScale = 1.12f,
+                                scaleAnimEnterSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessLow
+                                ),
+                                spaceDegree = 2f,
+                                style = Pie.Style.Stroke(width = 26.dp)
+                            )
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
                                     activeEntry?.key ?: "Total",
@@ -1189,6 +1199,7 @@ fun RulesAndTestScreen(
 }
 
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun ExportSheetDialog(
     cycleStartMillis: Long,
@@ -1201,59 +1212,66 @@ private fun ExportSheetDialog(
     val rangeText = if (cycleStartMillis > 0L) {
         "${dateFmt.format(java.util.Date(cycleStartMillis))} - ${dateFmt.format(java.util.Date())}"
     } else ""
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(tr("Export Expenses", "تصدير المصروفات", "Ausgaben exportieren", "Exporter les dépenses"), fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ExportRadioCard(
-                    selected = currentCycle,
-                    title = tr("Current month", "الشهر الحالي", "Aktueller Monat", "Mois actuel"),
-                    subtitle = rangeText,
-                    onClick = { currentCycle = true }
-                )
-                ExportRadioCard(
-                    selected = !currentCycle,
-                    title = tr("All expenses", "كل المصروفات", "Alle Ausgaben", "Toutes les dépenses"),
-                    subtitle = tr("Every transaction recorded", "كل المعاملات المسجلة", "Alle erfassten Transaktionen", "Toutes les transactions"),
-                    onClick = { currentCycle = false }
-                )
-                Spacer(Modifier.height(4.dp))
-                listOf(
-                    Triple("HTML", Icons.Outlined.Description, tr("HTML report", "تقرير HTML", "HTML-Bericht", "Rapport HTML")),
-                    Triple("CSV", Icons.Outlined.TableChart, tr("CSV spreadsheet", "جدول CSV", "CSV-Tabelle", "Tableur CSV")),
-                    Triple("PDF", Icons.Outlined.PictureAsPdf, "PDF")
-                ).forEach { (value, icon, label) ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().clickable { format = value }
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(12.dp))
-                        Text(label, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        Icon(
-                            if (format == value) Icons.Outlined.RadioButtonChecked
-                            else Icons.Outlined.RadioButtonUnchecked,
-                            contentDescription = null,
-                            tint = if (format == value) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                tr("Export Expenses", "تصدير المصروفات", "Ausgaben exportieren", "Exporter les dépenses"),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+            ExportRadioCard(
+                selected = currentCycle,
+                title = tr("Current month", "الشهر الحالي", "Aktueller Monat", "Mois actuel"),
+                subtitle = rangeText,
+                onClick = { currentCycle = true }
+            )
+            ExportRadioCard(
+                selected = !currentCycle,
+                title = tr("All expenses", "كل المصروفات", "Alle Ausgaben", "Toutes les dépenses"),
+                subtitle = tr("Every transaction recorded", "كل المعاملات المسجلة", "Alle erfassten Transaktionen", "Toutes les transactions"),
+                onClick = { currentCycle = false }
+            )
+            Spacer(Modifier.height(4.dp))
+            listOf(
+                Triple("HTML", Icons.Outlined.Description, tr("HTML report", "تقرير HTML", "HTML-Bericht", "Rapport HTML")),
+                Triple("CSV", Icons.Outlined.TableChart, tr("CSV spreadsheet", "جدول CSV", "CSV-Tabelle", "Tableur CSV")),
+                Triple("PDF", Icons.Outlined.PictureAsPdf, "PDF")
+            ).forEach { (value, icon, label) ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { format = value }
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Text(label, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Icon(
+                        if (format == value) Icons.Outlined.RadioButtonChecked
+                        else Icons.Outlined.RadioButtonUnchecked,
+                        contentDescription = null,
+                        tint = if (format == value) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
-        },
-        confirmButton = {
-            Button(onClick = { onExport(currentCycle, format) }) {
-                Text(tr("Export", "صدّر", "Exportieren", "Exporter"))
+            Spacer(Modifier.height(4.dp))
+            Button(
+                onClick = { onExport(currentCycle, format) },
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth().height(52.dp)
+            ) {
+                Text(tr("Export", "صدّر", "Exportieren", "Exporter"), fontWeight = FontWeight.Bold)
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(tr("Cancel", "إلغاء", "Abbrechen", "Annuler"))
-            }
+            Spacer(Modifier.height(24.dp))
         }
-    )
+    }
 }
 
 @Composable
