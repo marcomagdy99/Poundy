@@ -137,7 +137,7 @@ object EgyptianPresets {
         "Fun & Travel" to listOf("Entertainment", "Travel"),
         "Giving & Family" to listOf("Charity", "Family", "Gifts"),
         "Work & Study" to listOf("Education", "Work"),
-        "Other" to listOf("Savings", "Other")
+        "Other" to listOf("Transfer", "Savings", "Other")
     )
 
     val expenseCategories = categoryGroups.values.flatten().distinct()
