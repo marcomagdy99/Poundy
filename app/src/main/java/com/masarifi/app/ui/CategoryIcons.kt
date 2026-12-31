@@ -3,7 +3,7 @@ package com.masarifi.app.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.AccountBalance
@@ -70,18 +70,58 @@ fun categoryIcon(category: String): Pair<ImageVector, Color> = when (category) {
     else -> Icons.Outlined.Category to Color(0xFF64748B)
 }
 
+/** Crisp colorful emoji per category (falls back to Material vector if blank). */
+fun categoryEmoji(category: String): String = when (category) {
+    "Groceries" -> "🛒"
+    "Food", "Restaurants" -> "🍽️"
+    "Coffee" -> "☕"
+    "Delivery" -> "🛵"
+    "Transport" -> "🚗"
+    "Car Care" -> "🔧"
+    "Fuel" -> "⛽"
+    "Bills" -> "🧾"
+    "Installments" -> "📅"
+    "Utilities" -> "⚡"
+    "Mobile & Internet" -> "📶"
+    "Subscriptions" -> "📺"
+    "Shopping" -> "🛍️"
+    "Clothes" -> "👕"
+    "Home", "Rent" -> "🏠"
+    "Health" -> "🏥"
+    "Personal Care" -> "🧴"
+    "Pharmacy" -> "💊"
+    "Gym & Sports" -> "💪"
+    "Entertainment" -> "🎬"
+    "Travel" -> "✈️"
+    "Charity" -> "🤲"
+    "Family" -> "👨‍👩‍👧"
+    "Gifts" -> "🎁"
+    "Education" -> "🎓"
+    "Work", "Freelance" -> "💼"
+    "Savings" -> "🐷"
+    "Salary" -> "💵"
+    "Bonus" -> "🎉"
+    "Cashback" -> "💸"
+    "Refund" -> "↩️"
+    "Certificate" -> "🏦"
+    "Transfer" -> "🔄"
+    "ATM Withdrawal" -> "🏧"
+    else -> "📌"
+}
+
 @Composable
 fun CategoryIconBadge(category: String, sizeDp: Int = 40, emoji: String = "") {
     val (icon, tint) = categoryIcon(category)
+    val displayEmoji = emoji.ifBlank { categoryEmoji(category) }
     Box(
         modifier = Modifier
             .size(sizeDp.dp)
-            .clip(CircleShape)
+            .clip(RoundedCornerShape((sizeDp * 0.28f).dp))
             .background(tint.copy(alpha = 0.14f)),
         contentAlignment = Alignment.Center
     ) {
-        if (emoji.isNotBlank()) {
-            Text(emoji, fontSize = (sizeDp * 0.5f).sp)
+        if (displayEmoji.isNotBlank()) {
+            Text(displayEmoji, fontSize = (sizeDp * 0.52f).sp)
         } else {
             Icon(icon, contentDescription = category, tint = tint, modifier = Modifier.size((sizeDp * 0.55f).dp))
         }

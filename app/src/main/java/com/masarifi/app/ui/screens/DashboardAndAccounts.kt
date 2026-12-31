@@ -1023,7 +1023,7 @@ fun DashboardScreen(
                                         }
                                     }
                                 ) {
-                                    TransactionRow(tx, accLabel, hideAmounts, inCard = true) { editingTx = tx }
+                                    TransactionRow(tx, accLabel, hideAmounts, inCard = true, account = acc) { editingTx = tx }
                                 }
                                 if (index < sectionTxs.lastIndex) {
                                     Box(
@@ -1243,6 +1243,7 @@ internal fun TransactionRow(
     accountName: String,
     hideAmounts: Boolean = false,
     inCard: Boolean = false,
+    account: AccountEntity? = null,
     onClick: () -> Unit
 ) {
     val (color, prefix) = when (tx.type) {
@@ -1271,13 +1272,27 @@ internal fun TransactionRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    accountName,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.padding(top = 1.dp)
+                ) {
+                    if (account != null) {
+                        BankLogoBadge(
+                            bankKey = account.bankKey,
+                            shortName = EgyptianPresets.banks.firstOrNull { it.key == account.bankKey }?.shortName ?: account.name.take(2),
+                            colorHex = account.colorHex,
+                            sizeDp = 16
+                        )
+                    }
+                    Text(
+                        accountName,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 if (tx.tripTag.isNotBlank() || tx.photoUri.isNotBlank()) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
