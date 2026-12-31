@@ -979,6 +979,7 @@ fun DashboardScreen(
                     ) {
                         Column {
                             sectionTxs.forEachIndexed { index, tx ->
+                                androidx.compose.runtime.key(tx.id) {
                                 val acc = accounts.firstOrNull { it.id == tx.accountId }
                                 val accLabel = acc?.let {
                                     if (it.last4.isNotBlank()) "${it.name} •••• ${it.last4}" else it.name
@@ -1031,6 +1032,7 @@ fun DashboardScreen(
                                             .height(1.dp)
                                             .background(MaterialTheme.colorScheme.surfaceVariant)
                                     )
+                                }
                                 }
                             }
                         }
