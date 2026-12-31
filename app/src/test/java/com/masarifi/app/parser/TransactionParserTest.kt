@@ -542,4 +542,21 @@ class TransactionParserTest {
         )
         assertEquals(null, dup)
     }
+
+    @Test
+    fun parsesQnbIpnTransferSentSms() {
+        val sms = "IPN transfer sent with amount of EGP 4100.00 from 0758 on 31/12 at 03:07 PM. Ref# 1ab1f3e8. For more details call 19700."
+        val res = TransactionParser.parse(
+            sender = "QNB EGYPT",
+            body = sms,
+            packageName = "",
+            rules = rules,
+            accounts = accounts
+        ) as ParseOutcome.Matched
+        assertEquals(TransactionType.EXPENSE, res.type)
+        assertEquals(410000L, res.amount)
+        assertEquals("IPN Transfer", res.merchant)
+        assertEquals("Transfer", res.category)
+        assertEquals("0758", res.last4)
+    }
 }

@@ -85,6 +85,14 @@ object TransactionParser {
             merchantGroup = 3,
             last4Group = 1
         ),
+        // QNB IPN outgoing: "IPN transfer sent with amount of EGP 4100.00 from 0758 on 31/12 at 03:07 PM. Ref# 1ab1f3e8."
+        SmsTemplate(
+            bankHint = "QNB",
+            type = TransactionType.EXPENSE,
+            regex = Regex("""(?i)\bipn\s+transfer\s+sent\s+with\s+amount\s+of\s+(?:EGP|LE)\s*([\d,]+(?:\.\d{1,2})?)\s+from\s+(\d{4})\b"""),
+            amountGroup = 1,
+            last4Group = 2
+        ),
         // ATM: "ATM withdrawal of EGP 1000 from **1234"
         SmsTemplate(
             bankHint = "ATM",
@@ -249,7 +257,7 @@ object TransactionParser {
                 ?: tpl.merchantGroup
                     ?.let { match.groupValues.getOrNull(it)?.trim()?.trimEnd('.', ',', '-', ':')?.take(28) }
                     ?.takeIf(String::isNotBlank)
-                ?: if (tpl.isAtm) "ATM Withdrawal" else bankName
+                ?: if (tpl.isAtm) "ATM Withdrawal" else extractMerchant(text, bankName)
             isAtm = tpl.isAtm || (type == TransactionType.EXPENSE &&
                 splitCsv(EgyptianPresets.defaultAtmKeywords).any { lowerBody.contains(it) })
         } else {
