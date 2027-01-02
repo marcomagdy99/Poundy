@@ -94,6 +94,8 @@ class MainActivity : FragmentActivity() {
             val appLangCode by vm.appLanguage.collectAsStateWithLifecycle()
             val appLanguage = AppLanguage.fromCode(appLangCode)
             val biometricEnabled by vm.biometricEnabled.collectAsStateWithLifecycle()
+            val appPinHash by vm.appPinHash.collectAsStateWithLifecycle()
+            val lockActive = biometricEnabled || appPinHash.isNotEmpty()
             val flipToHide by vm.flipToHide.collectAsStateWithLifecycle()
             val privacyMode by vm.privacyMode.collectAsStateWithLifecycle()
             val onboardingDone by vm.onboardingDone.collectAsStateWithLifecycle()
@@ -105,14 +107,14 @@ class MainActivity : FragmentActivity() {
             var lockUnavailable by remember { mutableStateOf(false) }
 
             val lifecycleOwner = LocalLifecycleOwner.current
-            DisposableEffect(lifecycleOwner, biometricEnabled) {
+            DisposableEffect(lifecycleOwner, lockActive) {
                 val observer = LifecycleEventObserver { _, event ->
                     when (event) {
                         Lifecycle.Event.ON_STOP -> {
-                            if (biometricEnabled) lastBackgroundAt = System.currentTimeMillis()
+                            if (lockActive) lastBackgroundAt = System.currentTimeMillis()
                         }
                         Lifecycle.Event.ON_START -> {
-                            if (biometricEnabled && lastBackgroundAt > 0L &&
+                            if (lockActive && lastBackgroundAt > 0L &&
                                 System.currentTimeMillis() - lastBackgroundAt >= lockGraceMs
                             ) {
                                 unlocked = false
@@ -166,9 +168,17 @@ class MainActivity : FragmentActivity() {
                 MasarifiTheme(themeMode) {
                     if (!onboardingDone) {
                         OnboardingScreen(onFinish = { vm.setOnboardingDone(true) })
-                    } else if (biometricEnabled && !unlocked) {
+                    } else if (lockActive && !unlocked) {
                         LockScreen(
                             unavailable = lockUnavailable,
+                            hasPin = appPinHash.isNotEmpty(),
+                            biometricEnabled = biometricEnabled,
+                            onVerifyPin = { entered ->
+                                if (com.masarifi.app.domain.hashPin(entered) == appPinHash) {
+                                    unlocked = true
+                                    true
+                                } else false
+                            },
                             onUnlock = {
                                 authenticate(
                                     onUnlocked = { unlocked = true },
@@ -236,25 +246,58 @@ class MainActivity : FragmentActivity() {
 @Composable
 private fun LockScreen(
     unavailable: Boolean,
+    hasPin: Boolean = false,
+    biometricEnabled: Boolean = true,
+    onVerifyPin: (String) -> Boolean = { false },
     onUnlock: () -> Unit,
     onOpenSecuritySettings: () -> Unit
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(lifecycleOwner) {
-        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            onUnlock()
+    var pinEntry by remember { mutableStateOf("") }
+    var pinError by remember { mutableStateOf(false) }
+    LaunchedEffect(lifecycleOwner, biometricEnabled) {
+        if (biometricEnabled) {
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                onUnlock()
+            }
         }
     }
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Icon(Icons.Outlined.Fingerprint, contentDescription = null, modifier = Modifier.size(64.dp))
             Spacer(Modifier.height(12.dp))
             Text(tr("App is Locked", "التطبيق مقفول", "App ist gesperrt", "Application verrouillée"), fontWeight = FontWeight.Bold)
-            if (unavailable) {
+            if (hasPin) {
+                Spacer(Modifier.height(16.dp))
+                androidx.compose.material3.OutlinedTextField(
+                    value = pinEntry,
+                    onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) { pinEntry = it; pinError = false } },
+                    label = { Text(tr("Enter PIN", "أدخل الرقم السري", "PIN eingeben", "Entrez le PIN")) },
+                    isError = pinError,
+                    singleLine = true,
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword)
+                )
+                if (pinError) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(tr("Wrong PIN", "الرقم السري غير صحيح", "Falsche PIN", "PIN incorrect"), color = androidx.compose.material3.MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                }
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    enabled = pinEntry.length >= 4,
+                    onClick = {
+                        if (!onVerifyPin(pinEntry)) {
+                            pinError = true
+                            pinEntry = ""
+                        }
+                    }
+                ) { Text(tr("Unlock with PIN", "فتح بالرقم السري", "Mit PIN entsperren", "Déverrouiller par PIN")) }
+            }
+            if (unavailable && !hasPin) {
                 Spacer(Modifier.height(12.dp))
                 Text(
                     tr(
@@ -264,16 +307,15 @@ private fun LockScreen(
                         "Cet appareil n'a ni empreinte ni verrouillage d'écran : Poundy ne peut pas vérifier votre identité et reste verrouillé. Définissez un verrouillage d'écran dans les réglages Android, puis revenez."
                     ),
                     fontSize = 13.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 32.dp)
+                    textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(16.dp))
                 Button(onClick = onOpenSecuritySettings) {
                     Text(tr("Open security settings", "فتح إعدادات الأمان", "Sicherheitseinstellungen öffnen", "Ouvrir les réglages de sécurité"))
                 }
-            } else {
-                Spacer(Modifier.height(16.dp))
-                Button(onClick = onUnlock) { Text(tr("Unlock", "فتح القفل", "Entsperren", "Déverrouiller")) }
+            } else if (biometricEnabled) {
+                Spacer(Modifier.height(12.dp))
+                androidx.compose.material3.TextButton(onClick = onUnlock) { Text(tr("Unlock with Fingerprint", "فتح بالبصمة", "Mit Fingerabdruck", "Empreinte")) }
             }
         }
     }
@@ -310,6 +352,8 @@ private fun MasarifiShell(
     val themeMode by vm.themeMode.collectAsStateWithLifecycle()
     val appLanguage by vm.appLanguage.collectAsStateWithLifecycle()
     val biometricEnabled by vm.biometricEnabled.collectAsStateWithLifecycle()
+    val appPinHash by vm.appPinHash.collectAsStateWithLifecycle()
+    val budgetCarryOver by vm.budgetCarryOver.collectAsStateWithLifecycle()
     val autoCapture by vm.autoCaptureEnabled.collectAsStateWithLifecycle()
     val smsEnabled by vm.smsTrackingEnabled.collectAsStateWithLifecycle()
     val notifEnabled by vm.notifTrackingEnabled.collectAsStateWithLifecycle()
@@ -421,7 +465,13 @@ private fun MasarifiShell(
                     onSave = vm::saveCommitment,
                     onDelete = vm::deleteCommitment
                 )
-                AppRoute.STATS -> StatsScreen(transactions = transactions, monthStartDay = monthStartDay, hideAmounts = privacyMode, monthStartSalaryMode = monthStartSalaryMode)
+                AppRoute.STATS -> StatsScreen(
+                    transactions = transactions,
+                    monthStartDay = monthStartDay,
+                    hideAmounts = privacyMode,
+                    monthStartSalaryMode = monthStartSalaryMode,
+                    currentBalance = accounts.filter { !it.excludeFromTotal && it.type != com.masarifi.app.data.model.AccountType.CREDIT_CARD }.sumOf { it.balance }
+                )
                 AppRoute.NOTES -> NotesScreen(notesJson = notesJson, onSaveNotesJson = vm::setNotesJson)
                 AppRoute.ACCOUNTS -> AccountsScreen(
                     accounts = accounts,
@@ -472,6 +522,8 @@ private fun MasarifiShell(
                     themeMode = themeMode,
                     appLanguage = appLanguage,
                     biometricEnabled = biometricEnabled,
+                    hasPin = appPinHash.isNotEmpty(),
+                    onSetPin = vm::setAppPin,
                     autoCaptureEnabled = autoCapture,
                     atmToCashWallet = atmToCash,
                     privacyMode = privacyMode,
@@ -557,6 +609,8 @@ private fun MasarifiShell(
                 AppRoute.BUDGETS_DEBTS -> BudgetsAndDebtsScreen(
                     budgets = budgets, debts = debts, transactions = transactions,
                     monthStartDay = monthStartDay, hideAmounts = privacyMode, monthStartSalaryMode = monthStartSalaryMode,
+                    carryOverEnabled = budgetCarryOver,
+                    onCarryOverChange = vm::setBudgetCarryOver,
                     onSaveBudget = vm::saveBudget, onDeleteBudget = vm::deleteBudget,
                     onSaveDebt = vm::saveDebt, onDeleteDebt = vm::deleteDebt,
                     onBack = { route = AppRoute.SETTINGS }

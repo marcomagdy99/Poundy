@@ -324,6 +324,10 @@ fun AccountDetailScreen(
             onDelete = {
                 onDeleteTransaction(tx.id)
                 editingTx = null
+            },
+            onDuplicate = {
+                onAddTransaction(tx.accountId, tx.type, tx.amount, tx.category, tx.merchant, tx.note, tx.toAccountId, tx.photoUri, tx.tripTag, System.currentTimeMillis())
+                editingTx = null
             }
         )
     }

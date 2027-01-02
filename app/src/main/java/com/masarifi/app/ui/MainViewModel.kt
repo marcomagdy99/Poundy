@@ -86,6 +86,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val ignoredCardsCsv = prefs.ignoredCardsCsv.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
     val monthStartSalaryMode = prefs.monthStartSalaryMode.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     val dismissedNeedsAnswerCsv = prefs.dismissedNeedsAnswerCsv.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+    val appPinHash = prefs.appPinHash.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+    val budgetCarryOver = prefs.budgetCarryOver.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     fun dismissNeedsAnswer(id: String) = viewModelScope.launch {
         prefs.setDismissedNeedsAnswerCsv(
@@ -317,6 +319,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { prefs.setThemeMode(mode) }
     fun setBiometricEnabled(v: Boolean) = viewModelScope.launch { prefs.setBiometricEnabled(v) }
+    fun setAppPin(pin: String) = viewModelScope.launch { prefs.setAppPinHash(com.masarifi.app.domain.hashPin(pin)) }
+    fun setBudgetCarryOver(v: Boolean) = viewModelScope.launch { prefs.setBudgetCarryOver(v) }
     fun setAutoCaptureEnabled(v: Boolean) = viewModelScope.launch { prefs.setAutoCaptureEnabled(v) }
     fun setSmsTrackingEnabled(v: Boolean) = viewModelScope.launch { prefs.setSmsTrackingEnabled(v) }
     fun setNotifTrackingEnabled(v: Boolean) = viewModelScope.launch { prefs.setNotifTrackingEnabled(v) }

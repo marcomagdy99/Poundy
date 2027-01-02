@@ -13,8 +13,12 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import ir.ehsannarmani.compose_charts.LineChart
 import ir.ehsannarmani.compose_charts.PieChart
+import ir.ehsannarmani.compose_charts.models.DrawStyle
+import ir.ehsannarmani.compose_charts.models.Line
 import ir.ehsannarmani.compose_charts.models.Pie
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -108,11 +112,25 @@ private val chartColors = listOf(
     Color(0xFF475569)
 )
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun StatsScreen(transactions: List<TransactionEntity>, monthStartDay: Int = 1, hideAmounts: Boolean = false, monthStartSalaryMode: Boolean = false) {
+fun StatsScreen(
+    transactions: List<TransactionEntity>,
+    monthStartDay: Int = 1,
+    hideAmounts: Boolean = false,
+    monthStartSalaryMode: Boolean = false,
+    currentBalance: Long = 0L
+) {
     val monthStart = remember(transactions, monthStartDay, monthStartSalaryMode) {
         com.masarifi.app.domain.cycleStartMillis(transactions, monthStartSalaryMode, monthStartDay)
     }
+    val summary = remember(transactions, monthStart) {
+        com.masarifi.app.domain.computeStatsSummary(transactions, monthStart)
+    }
+    val balanceSeries = remember(transactions, currentBalance) {
+        com.masarifi.app.domain.computeBalanceSeries(transactions, currentBalance, days = 14)
+    }
+    var sheetCategory by remember { mutableStateOf<String?>(null) }
     val monthly = remember(transactions, monthStart) {
         transactions.filter { it.timestamp >= monthStart && it.type != TransactionType.TRANSFER }
     }
@@ -261,6 +279,85 @@ fun StatsScreen(transactions: List<TransactionEntity>, monthStartDay: Int = 1, h
                         }
                     }
                 }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val deltaSign = if (summary.deltaAmount > 0L) "+" else ""
+                    val deltaColor = if (summary.deltaAmount > 0L) ExpenseRed else IncomeGreen
+                    val deltaText = if (summary.previousSpent > 0L) {
+                        "$deltaSign${summary.deltaPercent}% vs last mo."
+                    } else {
+                        tr("First month", "أول شهر", "Erster Monat", "1er mois")
+                    }
+                    SummaryCard(
+                        tr("Daily Avg", "المتوسط اليومي", "Tagesdurchschnitt", "Moy. / jour"),
+                        formatEgp(summary.dailyAverage, showDecimals = false, hidden = hideAmounts),
+                        BrandTeal,
+                        Modifier.weight(1f)
+                    )
+                    SummaryCard(
+                        tr("vs Last Mo.", "عن الشهر الماضي", "vs. Vormonat", "vs Mois préc."),
+                        if (hideAmounts) "••%" else deltaText,
+                        deltaColor,
+                        Modifier.weight(1f)
+                    )
+                }
+                summary.highestExpense?.let { high ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(tr("Highest Single Expense", "أعلى مصروف واحد", "Höchste Einzelausgabe", "Plus grosse dépense unique"), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(high.merchant, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Text(
+                                formatEgp(high.amount, hidden = hideAmounts),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = ExpenseRed
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        tr("Balance Trend (14 days)", "تطور الرصيد (١٤ يوم)", "Kontoverlauf (14 Tage)", "Évolution du solde (14j)"),
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    if (hideAmounts) {
+                        Text("••••••", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        val values = remember(balanceSeries) { balanceSeries.map { it.second } }
+                        LineChart(
+                            modifier = Modifier.fillMaxWidth().height(150.dp),
+                            data = listOf(
+                                Line(
+                                    label = "Balance",
+                                    values = values,
+                                    color = SolidColor(BrandTeal),
+                                    firstGradientFillColor = BrandTeal.copy(alpha = 0.28f),
+                                    secondGradientFillColor = Color.Transparent,
+                                    curvedEdges = true,
+                                    drawStyle = DrawStyle.Stroke(width = 2.5.dp)
+                                )
+                            )
+                        )
+                    }
+                }
             }
         }
         item {
@@ -296,6 +393,7 @@ fun StatsScreen(transactions: List<TransactionEntity>, monthStartDay: Int = 1, h
                                 data = pieData,
                                 onPieClick = { clicked ->
                                     selectedCategory = if (selectedCategory == clicked.label) null else clicked.label
+                                    sheetCategory = clicked.label
                                 },
                                 selectedScale = 1.12f,
                                 scaleAnimEnterSpec = spring(
@@ -399,7 +497,10 @@ fun StatsScreen(transactions: List<TransactionEntity>, monthStartDay: Int = 1, h
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { selectedCategory = if (isPicked) null else entry.key },
+                    .clickable {
+                        selectedCategory = if (isPicked) null else entry.key
+                        sheetCategory = entry.key
+                    },
                 shape = RoundedCornerShape(12.dp),
                 color = if (isPicked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
             ) {
@@ -419,6 +520,50 @@ fun StatsScreen(transactions: List<TransactionEntity>, monthStartDay: Int = 1, h
                     Spacer(Modifier.width(10.dp))
                     Text(formatEgp(entry.value), fontWeight = FontWeight.Bold)
                 }
+            }
+        }
+    }
+    sheetCategory?.let { cat ->
+        val catTxs = remember(monthly, cat) {
+            monthly.filter { it.type == TransactionType.EXPENSE && it.category.equals(cat, ignoreCase = true) }
+                .sortedByDescending { it.timestamp }
+        }
+        androidx.compose.material3.ModalBottomSheet(onDismissRequest = { sheetCategory = null }) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    com.masarifi.app.ui.CategoryIconBadge(cat, sizeDp = 36)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(cat, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text("${catTxs.size} transaction(s)", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(
+                        formatEgp(catTxs.sumOf { it.amount }, hidden = hideAmounts),
+                        fontWeight = FontWeight.Bold,
+                        color = ExpenseRed
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                catTxs.take(15).forEach { tx ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(tx.merchant, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(com.masarifi.app.ui.formatShortDate(tx.timestamp), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text("-${formatEgp(tx.amount, hidden = hideAmounts)}", fontWeight = FontWeight.Bold, color = ExpenseRed, fontSize = 13.sp)
+                    }
+                }
+                Spacer(Modifier.height(24.dp))
             }
         }
     }
@@ -538,6 +683,8 @@ fun SettingsScreen(
     themeMode: ThemeMode,
     appLanguage: String = "en",
     biometricEnabled: Boolean,
+    hasPin: Boolean = false,
+    onSetPin: (String) -> Unit = {},
     autoCaptureEnabled: Boolean,
     atmToCashWallet: Boolean = false,
     privacyMode: Boolean = false,
@@ -730,6 +877,43 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(tr("Open security settings", "فتح إعدادات الأمان", "Sicherheitseinstellungen öffnen", "Ouvrir les réglages de sécurité"))
+                        }
+                    }
+                    var pinInput by remember { mutableStateOf("") }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = pinInput,
+                            onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) pinInput = it },
+                            label = {
+                                Text(
+                                    if (hasPin) tr("Change PIN (4-6 digits)", "تغيير الرقم السري", "PIN ändern", "Changer le PIN")
+                                    else tr("Set fallback PIN (4-6 digits)", "تعيين رقم سري احتياطي", "Ersatz-PIN setzen", "Définir un code PIN")
+                                )
+                            },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            enabled = pinInput.length >= 4,
+                            onClick = {
+                                onSetPin(pinInput)
+                                pinInput = ""
+                                Toast.makeText(context, "PIN saved ✓", Toast.LENGTH_SHORT).show()
+                            }
+                        ) { Text(tr("Save", "حفظ", "Speichern", "Enregistrer")) }
+                    }
+                    if (hasPin) {
+                        TextButton(onClick = {
+                            onSetPin("")
+                            Toast.makeText(context, "PIN removed", Toast.LENGTH_SHORT).show()
+                        }) {
+                            Text(tr("Remove PIN", "حذف الرقم السري", "PIN entfernen", "Supprimer le PIN"), color = ExpenseRed, fontSize = 12.sp)
                         }
                     }
                     Row(

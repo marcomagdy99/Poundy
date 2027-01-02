@@ -597,31 +597,52 @@ class MasarifiRepository(
         val budgets = db.categoryBudgetDao().getAll()
         val budget = budgets.firstOrNull { it.category.equals(tx.category, ignoreCase = true) }
         if (budget != null && budget.monthlyLimit > 0) {
-            val spent = db.transactionDao().getSince(monthStart)
-                .filter { it.type == TransactionType.EXPENSE && it.category.equals(tx.category, ignoreCase = true) }
+            val allSincePrev = db.transactionDao().getSince(
+                java.util.Calendar.getInstance().apply {
+                    timeInMillis = monthStart
+                    add(java.util.Calendar.MONTH, -1)
+                }.timeInMillis
+            )
+            val spent = allSincePrev
+                .filter { it.timestamp >= monthStart && it.type == TransactionType.EXPENSE && it.category.equals(tx.category, ignoreCase = true) }
                 .sumOf { it.amount }
-            val ratio = spent.toDouble() / budget.monthlyLimit.toDouble()
-            if (ratio >= 1.0) {
-                TransactionNotifier.showAlert(
-                    context,
-                    9001,
-                    "Budget Exceeded: ${tx.category}",
-                    "Spent ${formatEgp(spent)} of ${formatEgp(budget.monthlyLimit)}"
-                )
-                if (prefs.roastEnabled.first()) {
+            val lastMonthSpent = allSincePrev
+                .filter { it.timestamp < monthStart && it.type == TransactionType.EXPENSE && it.category.equals(tx.category, ignoreCase = true) }
+                .sumOf { it.amount }
+            val effectiveLimit = com.masarifi.app.domain.effectiveBudgetLimit(
+                baseLimit = budget.monthlyLimit,
+                lastMonthSpent = lastMonthSpent,
+                carryOverEnabled = prefs.budgetCarryOver.first()
+            )
+            val ratio = if (effectiveLimit > 0L) spent.toDouble() / effectiveLimit.toDouble() else 0.0
+            when (com.masarifi.app.domain.budgetAlertLevel(ratio)) {
+                100 -> {
                     TransactionNotifier.showAlert(
                         context,
-                        9003,
-                        "Roast Alert",
-                        "Another ${formatEgp(tx.amount)} at ${tx.merchant}? Your ${tx.category} budget is crying."
+                        9001,
+                        "Budget Exceeded: ${tx.category}",
+                        "Spent ${formatEgp(spent)} of ${formatEgp(effectiveLimit)}"
                     )
+                    if (prefs.roastEnabled.first()) {
+                        TransactionNotifier.showAlert(
+                            context,
+                            9003,
+                            "Roast Alert",
+                            "Another ${formatEgp(tx.amount)} at ${tx.merchant}? Your ${tx.category} budget is crying."
+                        )
+                    }
                 }
-            } else if (ratio >= 0.8) {
-                TransactionNotifier.showAlert(
+                80 -> TransactionNotifier.showAlert(
                     context,
                     9002,
                     "Budget Warning: ${tx.category}",
-                    "You reached ${(ratio * 100).toInt()}% (${formatEgp(spent)} / ${formatEgp(budget.monthlyLimit)})"
+                    "You reached ${(ratio * 100).toInt()}% (${formatEgp(spent)} / ${formatEgp(effectiveLimit)})"
+                )
+                50 -> TransactionNotifier.showAlert(
+                    context,
+                    9005,
+                    "Halfway There: ${tx.category}",
+                    "You reached ${(ratio * 100).toInt()}% (${formatEgp(spent)} / ${formatEgp(effectiveLimit)})"
                 )
             }
         }

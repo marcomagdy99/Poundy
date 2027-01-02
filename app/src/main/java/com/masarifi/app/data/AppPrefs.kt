@@ -48,6 +48,8 @@ class AppPrefs(private val context: Context) {
     private val monthStartSalaryKey = booleanPreferencesKey("month_start_salary_mode")
     private val customCategoriesKey = stringPreferencesKey("custom_categories_json")
     private val dismissedNeedsAnswerKey = stringPreferencesKey("dismissed_needs_answer_csv")
+    private val appPinHashKey = stringPreferencesKey("app_pin_hash")
+    private val budgetCarryOverKey = booleanPreferencesKey("budget_carry_over")
 
     val themeMode: Flow<ThemeMode> = context.dataStore.data.map { prefs ->
         runCatching { ThemeMode.valueOf(prefs[themeKey] ?: ThemeMode.SYSTEM.name) }
@@ -87,9 +89,13 @@ class AppPrefs(private val context: Context) {
     val monthStartSalaryMode: Flow<Boolean> = context.dataStore.data.map { it[monthStartSalaryKey] ?: false }
     val customCategoriesJson: Flow<String> = context.dataStore.data.map { it[customCategoriesKey] ?: "" }
     val dismissedNeedsAnswerCsv: Flow<String> = context.dataStore.data.map { it[dismissedNeedsAnswerKey] ?: "" }
+    val appPinHash: Flow<String> = context.dataStore.data.map { it[appPinHashKey] ?: "" }
+    val budgetCarryOver: Flow<Boolean> = context.dataStore.data.map { it[budgetCarryOverKey] ?: false }
 
     suspend fun setThemeMode(mode: ThemeMode) { context.dataStore.edit { it[themeKey] = mode.name } }
     suspend fun setBiometricEnabled(v: Boolean) { context.dataStore.edit { it[biometricKey] = v } }
+    suspend fun setAppPinHash(hash: String) { context.dataStore.edit { it[appPinHashKey] = hash } }
+    suspend fun setBudgetCarryOver(v: Boolean) { context.dataStore.edit { it[budgetCarryOverKey] = v } }
     suspend fun setAutoCaptureEnabled(v: Boolean) { context.dataStore.edit { it[autoCaptureKey] = v } }
     suspend fun setSmsTrackingEnabled(v: Boolean) { context.dataStore.edit { it[smsEnabledKey] = v } }
     suspend fun setNotifTrackingEnabled(v: Boolean) { context.dataStore.edit { it[notifEnabledKey] = v } }

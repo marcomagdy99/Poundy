@@ -1162,6 +1162,11 @@ fun DashboardScreen(
             onDelete = {
                 onDeleteTransaction(tx.id)
                 editingTx = null
+            },
+            onDuplicate = {
+                onAddTransaction(tx.accountId, tx.type, tx.amount, tx.category, tx.merchant, tx.note, tx.toAccountId, tx.photoUri, tx.tripTag, System.currentTimeMillis())
+                Toast.makeText(ctx, "Duplicated ✓", Toast.LENGTH_SHORT).show()
+                editingTx = null
             }
         )
     }
@@ -1873,7 +1878,8 @@ internal fun EditTransactionDialog(
     onDismiss: () -> Unit,
     onSaveFull: (TransactionEntity) -> Unit,
     onMarkTransfer: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onDuplicate: (() -> Unit)? = null
 ) {
     val ctx = LocalContext.current
     var type by remember(tx.id) { mutableStateOf(tx.type) }
@@ -1973,10 +1979,19 @@ internal fun EditTransactionDialog(
             )
         },
         secondaryAction = {
-            TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Outlined.Delete, contentDescription = null, tint = ExpenseRed, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Delete Transaction", color = ExpenseRed)
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (onDuplicate != null) {
+                    TextButton(onClick = onDuplicate, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(tr("Duplicate Transaction", "تكرار المعاملة", "Transaktion duplizieren", "Dupliquer la transaction"))
+                    }
+                }
+                TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Outlined.Delete, contentDescription = null, tint = ExpenseRed, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(tr("Delete Transaction", "حذف المعاملة", "Transaktion löschen", "Supprimer la transaction"), color = ExpenseRed)
+                }
             }
         }
     ) {

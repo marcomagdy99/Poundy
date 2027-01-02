@@ -499,6 +499,8 @@ fun BudgetsAndDebtsScreen(
     monthStartDay: Int,
     hideAmounts: Boolean,
     monthStartSalaryMode: Boolean = false,
+    carryOverEnabled: Boolean = false,
+    onCarryOverChange: (Boolean) -> Unit = {},
     onSaveBudget: (String, Long) -> Unit,
     onDeleteBudget: (CategoryBudgetEntity) -> Unit,
     onSaveDebt: (DebtEntity) -> Unit,
@@ -525,6 +527,17 @@ fun BudgetsAndDebtsScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Monthly Category Budgets", fontWeight = FontWeight.Bold)
                     FlowRowChips(listOf("Food", "Groceries", "Transport", "Bills", "Shopping", "Entertainment"), budgetCat) { budgetCat = it }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(tr("Carry over unused budget", "ترحيل المتبقي للشهر القادم", "Restbudget übertragen", "Reporter le reste"), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text(tr("Alerts at 50%, 80%, and 100%", "تنبيه عند 50% و80% و100%", "Warnung bei 50%, 80%, 100%", "Alertes à 50%, 80%, 100%"), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = carryOverEnabled, onCheckedChange = onCarryOverChange)
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(value = budgetLimit, onValueChange = { budgetLimit = it }, label = { Text("Limit (EGP)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
                         Button(onClick = {
@@ -537,15 +550,25 @@ fun BudgetsAndDebtsScreen(
             }
         }
         items(budgets, key = { it.id }) { b ->
+            val prevCycleStart = remember(cycleStart) {
+                java.util.Calendar.getInstance().apply {
+                    timeInMillis = cycleStart
+                    add(java.util.Calendar.MONTH, -1)
+                }.timeInMillis
+            }
             val spent = transactions.filter {
                 it.timestamp >= cycleStart && it.type == TransactionType.EXPENSE && it.category.equals(b.category, ignoreCase = true)
             }.sumOf { it.amount }
-            val ratio = (if (b.monthlyLimit > 0L) (spent.toDouble() / b.monthlyLimit.toDouble()).toFloat() else 0f).coerceIn(0f, 1f)
+            val prevSpent = transactions.filter {
+                it.timestamp >= prevCycleStart && it.timestamp < cycleStart && it.type == TransactionType.EXPENSE && it.category.equals(b.category, ignoreCase = true)
+            }.sumOf { it.amount }
+            val effLimit = com.masarifi.app.domain.effectiveBudgetLimit(b.monthlyLimit, prevSpent, carryOverEnabled)
+            val ratio = (if (effLimit > 0L) (spent.toDouble() / effLimit.toDouble()).toFloat() else 0f).coerceIn(0f, 1f)
             Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(b.category, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text("${formatEgp(spent, hidden = hideAmounts)} / ${formatEgp(b.monthlyLimit, hidden = hideAmounts)}", fontSize = 12.sp)
+                        Text("${formatEgp(spent, hidden = hideAmounts)} / ${formatEgp(effLimit, hidden = hideAmounts)}", fontSize = 12.sp)
                         IconButton(onClick = { onDeleteBudget(b) }) { Icon(Icons.Outlined.Delete, contentDescription = "Delete", modifier = Modifier.size(18.dp)) }
                     }
                     LinearProgressIndicator(progress = { ratio }, modifier = Modifier.fillMaxWidth())
